@@ -5,9 +5,9 @@ import { installIcons } from './icons.js';
 import { shrinkPhoto } from './image.js';
 
 const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
-const root = document.getElementById('app'), toastBox = document.getElementById('toast');
+const root = document.getElementById('app'), toastBox = document.getElementById('toast'), side = document.getElementById('side');
 const $ = (id) => document.getElementById(id);
-const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], chat: { msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], logs: [], errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -21,15 +21,35 @@ function render() {
   if (lastView !== s.view && !toastBox.querySelector('button')) toastBox.innerHTML = '';
   toastBox.style.bottom = `${(root.querySelector('.foot')?.offsetHeight || 20) + 12}px`; // 不要蓋住下方按鈕
   lastView = s.view;
+  syncSide();
 }
+// 聊天室在旁邊，只有相關內容變了才重畫，打字時不會被打斷
+const wide = () => matchMedia('(min-width:900px)').matches;
+let sideSig = '';
+function syncSide(force = false) {
+  const on = !!s.settings && s.view !== 'fatal', c = s.chat;
+  c.recipe = ['recipe', 'cooked'].includes(s.view) ? s.recipe : null;
+  const sig = `${on}|${c.open}|${c.recipe?.name}`;
+  if (!force && sig === sideSig) return;
+  sideSig = sig;
+  const typing = document.activeElement?.id === 'say', oldTop = $('talk')?.scrollTop;
+  side.innerHTML = on ? V.chat(s) : '';
+  document.body.classList.toggle('chatting', on && c.open);
+  document.body.classList.toggle('hasfab', on && !c.open);
+  root.inert = on && c.open && !wide();
+  if (typing) $('say')?.focus({ preventScroll: true });
+  if ($('talk') && oldTop) $('talk').scrollTop = oldTop;
+}
+matchMedia('(min-width:900px)').addEventListener('change', () => { root.inert = s.chat.open && !!s.settings && !wide(); });
 // 「上一頁」也要能用：每次換頁都留一筆紀錄。返回時回到首頁，避免停在已經結束的步驟。
-const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe', 'chat']);
+const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe', 'diary']);
 function go(view, patch = {}, { replace = false } = {}) {
   Object.assign(s, { error: '', menu: false }, patch, { view });
   try { history[replace ? 'replaceState' : 'pushState']({ view }, ''); } catch { /* 內嵌預覽可能不允許 */ }
   render();
 }
 addEventListener('popstate', (e) => {
+  if (s.chat.pushed) { s.chat.pushed = false; s.chat.open = false; syncSide(); return $('fab')?.focus(); } // 手機按上一頁先關聊天室
   if (!s.settings) return render();
   job++; // 取消進行中的辨識
   let v = e.state?.view;
@@ -50,7 +70,7 @@ function toast(text, undo) {
 const netText = () => (navigator.onLine === false ? '現在沒有網路。連上網路後再試一次。' : '沒有存成功。請再試一次。');
 async function guard(fn) {
   if (busy) return; busy = true;
-  try { await fn(); } catch (e) { console.error(e); s.error = netText(); if (['home', 'cook', 'recipe'].includes(s.view)) toast(s.error); render(); } finally { busy = false; }
+  try { await fn(); } catch (e) { console.error(e); s.error = netText(); if (['home', 'cook', 'recipe', 'diary'].includes(s.view)) toast(s.error); render(); } finally { busy = false; }
 }
 // 食材變了，之前推薦的料理就不準了
 const resetCook = () => { s.cook = { state: 'idle', minutes: 0, recipes: null, seen: [] }; s.recipe = null; };
@@ -58,8 +78,10 @@ async function save({ set = [], del = [], log = null, delLog = null }) {
   await db.commit({ set, del, log, delLog });
   const m = new Map(s.items.map((i) => [i.id, i]));
   set.forEach((i) => m.set(i.id, i)); del.forEach((id) => m.delete(id));
-  s.items = [...m.values()]; resetCook();
+  s.items = [...m.values()]; keepLog(log, delLog); resetCook();
 }
+function keepLog(log, delLog) { s.logs = s.logs.filter((l) => l.id !== delLog && l.id !== log?.id); if (log) s.logs.push(log); }
+async function saveLog(log, delLog = null) { await db.commit({ log, delLog }); keepLog(log, delLog); }
 
 /* ---------- AI ---------- */
 const withTimeout = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms); })]).finally(() => clearTimeout(t)); };
@@ -122,14 +144,14 @@ async function recommend(minutes, more = false) {
 
 /* ---------- 問問冰箱 ---------- */
 async function answer() { // 最後一則是使用者的問題，還沒有回答
-  const c = s.chat, set = (p) => { if (s.chat !== c) return; Object.assign(c, p); if (s.view === 'chat') { render(); const at = root.querySelector('.talk')?.lastElementChild; at?.scrollIntoView({ block: 'nearest' }); if (c.state === 'idle') $('say')?.focus({ preventScroll: true }); } };
+  const c = s.chat, set = (p) => { if (s.chat !== c) return; Object.assign(c, p); syncSide(true); const box = $('talk'), last = box?.querySelector('.talk')?.lastElementChild; if (last) box.scrollTop = last.offsetTop - box.offsetTop - 14; };
   set({ state: 'loading', error: '', canRetry: false });
   try {
     if (navigator.onLine === false && !db.demo) return set({ state: 'idle', error: '現在沒有網路，連上後再試一次。', canRetry: true });
     if (!(await db.bumpUsage('chat'))) return set({ state: 'idle', error: `今天的 ${CONFIG.limits.chat} 次提問用完了，明天會重新計算。` });
     let history = c.msgs.slice(-R.CHAT_MEMORY);
     while (history[0].role !== 'user') history = history.slice(1);
-    const text = R.cleanReply(await withTimeout(db.aiChat(R.chatContext(s.items, s.settings, c.recipe), history), limitMs('chat')));
+    const text = R.cleanReply(await withTimeout(db.aiChat(R.chatContext(s.items, s.settings, c.recipe, s.logs), history), limitMs('chat')));
     if (!text) throw new Error('empty');
     c.msgs.push({ role: 'model', text }); set({ state: 'idle' });
   } catch (e) {
@@ -239,11 +261,28 @@ const acts = {
     toast(`${item.name}移除了`, async () => { await save({ set: [item] }); if (s.view === 'home') render(); });
   }),
   chat: () => {
-    const recipe = s.view === 'recipe' ? s.recipe : null;
-    if (s.chat.recipe?.name !== recipe?.name) s.chat = { msgs: [], state: 'idle', draft: '', error: '', recipe };
-    go('chat');
+    s.chat.open = true;
+    if (!wide() && !s.chat.pushed) { try { history.pushState({ view: s.view, chat: true }, ''); s.chat.pushed = true; } catch { /* 內嵌預覽可能不允許 */ } }
+    syncSide(); $('say').focus({ preventScroll: true }); rememberChat(true);
   },
-  'back-chat': () => go(s.chat.recipe && s.recipe ? 'recipe' : 'home'),
+  'close-chat': () => {
+    rememberChat(false);
+    if (s.chat.pushed) return history.back();
+    s.chat.open = false; syncSide(); $('fab')?.focus();
+  },
+  diary: () => go('diary'),
+  'new-log': () => go('logForm', { errorField: '', form: { kind: 'ate', name: '', date: R.today(), time: R.clock(Date.now()), protein: '', kcal: '' } }),
+  'edit-log': (el) => { const l = s.logs.find((x) => x.id === el.dataset.id); go('logForm', { errorField: '', form: { ...l, time: R.clock(l.at), protein: l.protein ?? '', kcal: l.kcal ?? '' } }); },
+  'save-log': () => guard(async () => {
+    Object.assign(s.form, { name: $('food').value, date: $('day').value, time: $('time').value, protein: $('protein').value, kcal: $('kcal').value });
+    const out = R.makeLog(s.form);
+    if (out.error) { s.error = out.error; s.errorField = out.field; render(); return $(out.field).focus(); }
+    await saveLog(out.log); go('diary'); toast('記好了');
+  }),
+  'drop-log': (el) => guard(async () => {
+    const l = s.logs.find((x) => x.id === el.dataset.id);
+    await saveLog(null, l.id); render(); toast(`${l.name}刪除了`, async () => { await saveLog(l); render(); });
+  }),
   idea: (el) => ask(el.textContent),
   send: () => ask($('say').value),
   'retry-chat': () => answer(),
@@ -252,28 +291,29 @@ const acts = {
   more: () => recommend(s.cook.minutes, true),
   'retry-cook': () => recommend(s.cook.minutes),
   recipe: (el) => go('recipe', { recipe: s.cook.recipes[Number(el.dataset.n)] }),
-  'back-cook': () => go(matchMedia('(min-width:900px)').matches ? 'home' : 'cook'),
+  'back-cook': () => go(root.clientWidth >= 860 ? 'home' : 'cook'),
   'back-recipe': () => go('recipe'),
   cooked: () => go('cooked', { used: s.recipe.uses.filter((u) => s.items.some((i) => i.id === u.id)).map((u) => ({ id: u.id, done: true })) }),
   used: (el) => { s.used.find((u) => u.id === el.dataset.id).done = el.dataset.val === 'done'; render(); [...root.querySelectorAll('.opt')].find((b) => b.dataset.id === el.dataset.id && b.dataset.val === el.dataset.val)?.focus(); },
   'commit-cook': () => guard(async () => {
     const pick = (done) => s.used.filter((u) => u.done === done).map((u) => s.items.find((i) => i.id === u.id));
     const gone = pick(true), left = pick(false), r = s.recipe;
-    const log = { id: R.newId(), date: R.today(), at: Date.now(), name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name) };
+    const log = { id: R.newId(), kind: 'cook', date: R.today(), at: Date.now(), name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name) };
     await save({ del: gone.map((i) => i.id), set: left.map((i) => ({ ...i, partial: true })), log });
     go('home');
     toast('冰箱更新好了', async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
   }),
 };
 document.addEventListener('click', (e) => { if (s.menu && !e.target.closest('.account')) { s.menu = false; render(); } }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.menu) { s.menu = false; render(); $('me')?.focus(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.chat.open && !s.menu && side.contains(document.activeElement)) return acts['close-chat']();
+  if (e.key === 'Escape' && s.menu) { s.menu = false; render(); $('me')?.focus(); } });
 root.addEventListener('error', (e) => { if (e.target.matches?.('.avatar img')) e.target.remove(); }, true); // 頭像載不到就顯示名字的第一個字
-root.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
-root.addEventListener('input', (e) => { if (e.target.id === 'say') s.chat.draft = e.target.value; });
-root.addEventListener('keydown', (e) => {
+document.body.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
+document.body.addEventListener('input', (e) => { if (e.target.id === 'say') s.chat.draft = e.target.value; });
+document.body.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'say' && matchMedia('(pointer:fine)').matches) { e.preventDefault(); acts.send(); }
   if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
-root.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
+document.body.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
 root.addEventListener('change', (e) => {
   if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; return pickPhoto(f); }
   if (e.target.id === 'cat') {
@@ -285,10 +325,14 @@ root.addEventListener('change', (e) => {
 let day = R.today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== R.today()) { day = R.today(); if (s.view === 'home') { resetCook(); render(); } } });
 
+function rememberChat(open) { if (wide()) try { localStorage.setItem('ff-chat', open ? '1' : '0'); } catch { /* 記不住也沒關係 */ } }
+function chatWasOpen() { try { return localStorage.getItem('ff-chat') !== '0'; } catch { return true; } }
+
 /* ---------- 啟動 ---------- */
 async function enter() {
   s.settings = await db.getSettings();
-  s.items = await db.getItems();
+  [s.items, s.logs] = await Promise.all([db.getItems(), db.getLogs()]);
+  s.chat.open = matchMedia('(min-width:1240px)').matches && chatWasOpen(); // 螢幕夠寬就直接放在旁邊
   if (s.settings) go('home', {}, { replace: true });
   else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '' }, { replace: true });
 }

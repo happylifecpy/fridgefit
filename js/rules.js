@@ -131,16 +131,43 @@ export function searchLinks(name) {
   ];
 }
 
+/* ---------- 飲食紀錄 ---------- */
+const twTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const clock = (ms) => twTime.format(new Date(ms));
+const num = (v, max) => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : NaN; };
+// 表單 -> 一筆紀錄。蛋白質和熱量可以不填。
+export function makeLog({ id, kind, name, date, time, protein, kcal, used }, now = Date.now()) {
+  const n = text(name, 30), p = num(protein, 500), k = num(kcal, 9999);
+  if (!n) return { error: '請輸入吃了什麼。', field: 'food' };
+  if (!isDate(date) || !/^\d{2}:\d{2}$/.test(time ?? '')) return { error: '請選日期和時間。', field: 'day' };
+  const at = Date.parse(`${date}T${time}:00+08:00`);
+  if (at > now + 60000) return { error: '時間還沒到，不能先記。', field: 'day' };
+  if (Number.isNaN(p)) return { error: '蛋白質請填 0 到 500 的數字，或留空。', field: 'protein' };
+  if (Number.isNaN(k)) return { error: '熱量請填 0 到 9999 的數字，或留空。', field: 'kcal' };
+  return { log: { id: id ?? newId(), kind: kind === 'cook' ? 'cook' : 'ate', name: n, date, at, protein: p, kcal: k, used: used ?? [] } };
+}
+export function dayTitle(d, t = today()) {
+  const gap = diffDays(t, d);
+  if (gap === 0) return '今天'; if (gap === 1) return '昨天';
+  return `${d.slice(0, 4) === t.slice(0, 4) ? '' : `${d.slice(0, 4)}/`}${Number(d.slice(5, 7))}/${Number(d.slice(8))}（週${'日一二三四五六'[new Date(toUTC(d)).getUTCDay()]}）`;
+}
+export function groupLogs(logs) {
+  const days = new Map();
+  for (const l of [...logs].sort((a, b) => b.at - a.at)) { if (!days.has(l.date)) days.set(l.date, []); days.get(l.date).push(l); }
+  return [...days].map(([date, list]) => ({ date, list, protein: list.reduce((n, l) => n + (l.protein ?? 0), 0), unknown: list.filter((l) => l.protein == null).length }));
+}
+
 /* ---------- 問問冰箱 ---------- */
 export const CHAT_MAX = 300;   // 每則訊息字數
 export const CHAT_MEMORY = 8;  // 只帶最近幾則給 AI
-export function chatContext(items, settings, recipe, t = today()) {
+export function chatContext(items, settings, recipe, logs = [], t = today()) {
   const row = (i) => ({ name: i.name, amount: i.partial ? `${i.qty}（剩一些）` : i.qty, storage: LOCS[i.loc], daysLeft: daysLeft(i, t), status: status(daysLeft(i, t)) });
   const status = (d) => (d < 0 ? '已過估計期限' : d <= SOON_DAYS ? '快過期，先吃' : d <= 7 ? '這週吃完就好' : '還能放很久，不急');
   const sorted = [...items].sort((a, b) => a.expires.localeCompare(b.expires));
   return {
     fridge: sorted.filter((i) => daysLeft(i, t) >= 0).map(row), pastEstimatedDate: sorted.filter((i) => daysLeft(i, t) < 0).map(row),
     equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid),
+    eatenToday: logs.filter((l) => l.date === t).map((l) => ({ name: l.name, protein: l.protein ?? '不知道', time: clock(l.at) })),
     currentRecipe: recipe ? { name: recipe.name, minutes: recipe.minutes, ingredients: recipe.uses.map((u) => `${u.name} ${u.amount}`.trim()), steps: recipe.steps.map((x) => `${x.title}：${x.text}`) } : null,
   };
 }

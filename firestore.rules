@@ -5,6 +5,7 @@ service cloud.firestore {
     function isMember() { return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
     function self(uid) { return isMember() && request.auth.uid == uid; }
     function shortText(v, max) { return v is string && v.size() <= max; }
+    function amount(v, max) { return v == null || (v is number && v >= 0 && v <= max); }
     function day(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
 
     // config/invite 沒有開放任何權限，只能在 Firebase 主控台修改。
@@ -43,11 +44,12 @@ service cloud.firestore {
 
       match /cookLogs/{id} {
         allow read, delete: if self(uid);
-        allow create: if self(uid)
-          && request.resource.data.keys().hasOnly(['date', 'at', 'name', 'protein', 'kcal', 'used'])
+        allow create, update: if self(uid)
+          && request.resource.data.keys().hasOnly(['kind', 'date', 'at', 'name', 'protein', 'kcal', 'used'])
+          && request.resource.data.kind in ['cook', 'ate']
           && day(request.resource.data.date) && request.resource.data.at is int
-          && shortText(request.resource.data.name, 30)
-          && request.resource.data.protein is number && request.resource.data.kcal is number
+          && shortText(request.resource.data.name, 30) && request.resource.data.name.size() > 0
+          && amount(request.resource.data.protein, 500) && amount(request.resource.data.kcal, 9999)
           && request.resource.data.used is list && request.resource.data.used.size() <= 60;
       }
     }

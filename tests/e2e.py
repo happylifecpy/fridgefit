@@ -133,10 +133,19 @@ def F0_右上角帳號(b):
         t.p.keyboard.press('Escape'); t.no('demo@example.com'); t.click('你的帳號'); t.p.get_by_role('heading', name='我的冰箱').click(); t.no('demo@example.com'); assert not t.errs
     t.click('你的帳號'); t.click('雞胸肉'); t.see('修改食材'); t.click('返回'); t.click('你的帳號'); t.click('登出'); t.see('用 Google 帳號登入'); return t
 @case
-def F7_問問冰箱(b):
-    t = T(b); t.click('問問冰箱'); t.see('想煮什麼、怎麼煮，都可以問'); t.shot('chat0'); t.click('哪些要先吃掉？'); t.see('先用青江菜吧')
+def F7_聊天室在旁邊(b):
+    t = T(b, w=1280, h=900); expect(t.p.locator('.room')).to_be_visible(); t.shot('chatwide'); r = t.p.locator('.room').bounding_box(); app = t.p.locator('#app').bounding_box(); assert app['x'] + app['width'] <= r['x'] + 1, (app, r)
+    t.p.fill('#say', '打到一半'); t.click('20 分鐘'); t.see('蒜香雞胸炒青江菜'); assert t.p.input_value('#say') == '打到一半'
+    t.click('蒜香雞胸炒青江菜'); t.see('正在聊：蒜香雞胸炒青江菜'); assert t.p.input_value('#say') == '打到一半'; t.click('怎麼看熟了沒？'); t.see('沒有粉紅色'); t.shot('chatrecipe')
+    t.click('返回'); t.see('先吃這些'); expect(t.p.locator('.talk li')).to_have_count(2)
+    t.click('關閉聊天室'); expect(t.p.locator('.room')).to_have_count(0); t.p.reload(); t.see('先吃這些'); expect(t.p.locator('.fab')).to_be_visible(); return t
+@case
+def F7_手機聊天室(b):
+    t = T(b); expect(t.p.locator('.room')).to_have_count(0); t.click('問問冰箱'); t.shot('chat0'); t.click('哪些要先吃掉？'); t.see('先用青江菜吧')
     t.p.fill('#say', '<b>沒有醬油</b>怎麼辦'); t.p.keyboard.press('Enter'); t.see('可以換！'); assert t.p.locator('.talk b').count() == 0 and t.p.locator('.talk li').count() == 4; t.shot('chat1')
-    t.click('返回'); t.see('先吃這些'); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('問問冰箱'); t.see('正在聊：蒜香雞胸炒青江菜'); t.click('怎麼看熟了沒？'); t.see('沒有粉紅色'); t.click('返回'); t.see('想看別人怎麼做'); return t
+    for i in range(3): t.p.fill('#say', f'沒有這個{i}'); t.click('送出'); expect(t.p.locator('.talk li')).to_have_count(6 + 2 * i); expect(t.p.locator('.talk .bar')).to_have_count(0)
+    a = t.p.locator('.talk li').last.bounding_box(); f = t.p.locator('.say').bounding_box(); assert a['y'] + min(a['height'], 60) <= f['y'], (a, f)
+    t.p.go_back(); expect(t.p.locator('.room')).to_have_count(0); t.see('先吃這些'); t.click('問問冰箱'); t.click('關閉聊天室'); expect(t.p.locator('.room')).to_have_count(0); t.click('讓我煮！'); t.see('想花幾分鐘？'); return t
 @case
 def F7_聊天失敗與上限(b):
     t = T(b, '&chat=error'); t.click('問問冰箱'); t.p.fill('#say', '哈囉'); t.click('送出'); t.see('這次沒有回答成功'); t.click('再試一次'); t.see('這次沒有回答成功'); t.p.fill('#say', '換一題'); t.click('送出'); t.p.wait_for_timeout(150); assert t.p.locator('.talk .mine').all_inner_texts()[0].endswith('換一題') and t.p.locator('.talk li').count() == 1
@@ -144,6 +153,14 @@ def F7_聊天失敗與上限(b):
     t = T(b); t.click('問問冰箱')
     for i in range(15): t.p.fill('#say', f'第{i}題'); t.click('送出'); expect(t.p.locator('.talk li')).to_have_count(2 * i + 2); expect(t.p.locator('.talk .bar')).to_have_count(0)
     t.p.fill('#say', '再一題'); t.click('送出'); t.see('今天的 15 次提問用完了'); return t
+@case
+def F9_飲食紀錄(b):
+    t = T(b); t.see('今天還沒有紀錄'); t.click('飲食紀錄'); t.see('還沒有紀錄'); t.click('記一筆'); t.click('儲存'); t.see('請輸入吃了什麼')
+    t.p.fill('#food', '<i>雞腿便當'); t.p.fill('#protein', '很多'); t.click('儲存'); t.see('蛋白質請填'); assert t.p.input_value('#food') == '<i>雞腿便當'; t.p.fill('#protein', '35'); t.shot('logform'); t.click('儲存'); t.see('記好了'); t.see('共約 35 克蛋白質')
+    y = t.p.evaluate("new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei'}).format(Date.now()-864e5)"); t.click('記一筆'); t.p.fill('#food', '豆漿'); t.p.fill('#day', y); t.p.fill('#time', '08:00'); t.click('儲存'); t.see('昨天')
+    t.click('返回'); t.see('今天記了 1 筆，約 35 克蛋白質'); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('我煮了'); t.click('更新冰箱'); t.see('今天記了 2 筆，約 77 克蛋白質')
+    t.click('飲食紀錄'); t.see('用了雞胸肉、青江菜、鴻喜菇'); t.shot('diary'); t.p.reload(); t.see('這週吃完'); t.click('飲食紀錄'); assert t.p.locator('.tl li').count() == 3 and t.p.locator('.tl i').count() == 0
+    t.click('豆漿'); t.see('修改紀錄'); t.p.fill('#protein', '7'); t.click('儲存'); t.see('共約 7 克蛋白質'); t.click('刪除豆漿'); t.no('昨天'); t.click('復原'); t.see('昨天'); return t
 @case
 def F8_影片和食譜連結(b):
     t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); a = t.p.locator('.links a'); assert a.count() == 3
@@ -160,7 +177,7 @@ def 版面_手機到電腦都不會超出(b):
     for w, h in [(320, 640), (390, 844), (768, 1024), (1280, 900)]:
         t = T(b, w=w, h=h)
         chk = lambda n: (t.p.evaluate('document.documentElement.scrollWidth') <= w) or (_ for _ in ()).throw(AssertionError(f'{n} 在 {w}px 超出'))
-        chk('首頁'); t.shot(f'home{w}'); t.click('問問冰箱'); chk('聊天'); t.click('返回'); t.see('先吃這些')
+        chk('首頁'); t.shot(f'home{w}'); t.click('飲食紀錄'); chk('紀錄'); t.click('記一筆'); chk('記一筆'); t.click('返回'); t.click('返回'); t.see('先吃這些')
         if w >= 900: t.click('20 分鐘'); t.see('蒜香雞胸'); t.shot('desktop'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.shot('desktop-recipe'); t.click('返回'); t.see('先吃這些')
         else:
             t.click('讓我煮！'); t.click('20 分鐘'); t.see('蒜香雞胸'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.click('我煮了'); chk('煮好'); t.shot(f'cooked{w}')

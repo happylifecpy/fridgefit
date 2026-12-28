@@ -40,6 +40,7 @@ export const db = {
   },
   async saveSettings({ equipment, seasonings, avoid }) { await F.setDoc(user(), { equipment, seasonings, avoid }); },
   async getItems() { return (await F.getDocs(F.collection(fs, 'fridges', me(), 'items'))).docs.map((d) => ({ ...d.data(), id: d.id })); },
+  async getLogs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'cookLogs'), F.orderBy('at', 'desc'), F.limit(200)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
   async commit({ set = [], del = [], log: l = null, delLog = null }) {
     const b = F.writeBatch(fs);
     set.forEach(({ id, name, qty, cat, loc, bought, expires, partial }) => b.set(item(id), { name, qty, cat, loc, bought, expires, partial }));

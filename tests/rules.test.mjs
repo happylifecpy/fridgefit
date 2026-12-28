@@ -61,10 +61,21 @@ test('搜尋連結：網址正確編碼，名稱裡的符號不會弄壞網址',
   for (const x of l) { const u = new URL(x.url); assert.equal(u.protocol, 'https:'); assert.equal(u.hash, ''); assert.ok(decodeURIComponent(u.href.replace(/\+/g, ' ')).includes('蒜香&雞胸 #1')); }
 });
 test('聊天：過期食材分開、帶上禁忌和料理、回答去掉 Markdown', () => {
-  const c = R.chatContext([mk('豆腐', 'tofu', 'fridge', '2026-12-01'), mk('雞胸肉', 'poultry', 'fridge')], { ...S, avoid: '花生' }, { name: 'A', minutes: 10, uses: [{ name: '雞胸肉', amount: '1 片' }], steps: [{ title: '切', text: '切片' }] }, T);
+  const c = R.chatContext([mk('豆腐', 'tofu', 'fridge', '2026-12-01'), mk('雞胸肉', 'poultry', 'fridge')], { ...S, avoid: '花生' }, { name: 'A', minutes: 10, uses: [{ name: '雞胸肉', amount: '1 片' }], steps: [{ title: '切', text: '切片' }] }, [{ date: T, at: Date.parse(`${T}T12:00:00+08:00`), name: '便當', protein: null }, { date: '2026-12-27', at: 0, name: '舊的', protein: 9 }], T);
+  assert.deepEqual(c.eatenToday, [{ name: '便當', protein: '不知道', time: '12:00' }]);
   assert.deepEqual(c.fridge.map((i) => i.name), ['雞胸肉']); assert.deepEqual(c.pastEstimatedDate.map((i) => i.name), ['豆腐']);
   assert.equal(c.fridge[0].status, '快過期，先吃'); assert.deepEqual(c.avoid, ['花生']); assert.equal(c.currentRecipe.name, 'A');
   assert.equal(R.cleanReply('## 標題\n**粗體**\n- 一'), '標題\n粗體\n・一');
+});
+test('飲食紀錄：檢查欄位、台灣時間、每天加總', () => {
+  const now = Date.parse('2026-12-28T20:00:00+08:00'), f = { name: ' 雞腿便當 ', date: T, time: '12:30', protein: '35', kcal: '' };
+  const { log } = R.makeLog(f, now);
+  assert.equal(log.name, '雞腿便當'); assert.equal(log.protein, 35); assert.equal(log.kcal, null); assert.equal(log.kind, 'ate'); assert.equal(R.clock(log.at), '12:30');
+  assert.equal(R.makeLog({ ...f, name: ' ' }, now).field, 'food'); assert.equal(R.makeLog({ ...f, time: '23:00' }, now).field, 'day');
+  assert.equal(R.makeLog({ ...f, protein: 'abc' }, now).field, 'protein'); assert.equal(R.makeLog({ ...f, protein: '-1' }, now).field, 'protein'); assert.equal(R.makeLog({ ...f, kcal: '99999' }, now).field, 'kcal');
+  const b = R.makeLog({ ...f, protein: '', time: '08:00' }, now).log, c = R.makeLog({ ...f, date: '2026-12-27' }, now).log;
+  const g = R.groupLogs([b, c, log]); assert.deepEqual(g.map((d) => [d.date, d.list.length, d.protein, d.unknown]), [[T, 2, 35, 1], ['2026-12-27', 1, 35, 0]]); assert.equal(g[0].list[0].id, log.id);
+  assert.equal(R.dayTitle(T, T), '今天'); assert.equal(R.dayTitle('2026-12-27', T), '昨天'); assert.equal(R.dayTitle('2026-12-26', T), '12/26（週六）'); assert.equal(R.dayTitle('2025-12-26', T), '2025/12/26（週五）');
 });
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
   assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
