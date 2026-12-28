@@ -55,6 +55,14 @@ test('不合規則的料理會被擋掉', () => {
   for (const [k, v] of Object.entries(bad)) assert.equal(run(items, rec(v)).recipes.length, 0, k);
   assert.equal(run(items, rec({ steps: [{ title: '收尾', text: '撒上花生碎。' }] }), { ...S, avoid: '花生' }).recipes.length, 0);
 });
+test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
+  assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
+  assert.deepEqual(R.addEquipment(['電鍋'], '電鍋').list, ['電鍋']);
+  assert.ok(R.addEquipment([], '   ').error); assert.ok(R.addEquipment(Array.from({ length: 10 }, (_, i) => `${i}`), 'x').error);
+  const items = [mk('雞胸肉', 'poultry', 'fridge')], s = { ...S, equipment: ['壓力鍋'] };
+  assert.deepEqual(R.recipeRequest(items, s, 20, [], T).payload.equipment, ['壓力鍋']);
+  assert.equal(run(items, rec({ equipment: ['壓力鍋'] }), s).recipes.length, 1);
+});
 test('蛋白質不到 30 克：不顯示並說明', () => {
   const r = run([mk('青江菜', 'leafy', 'fridge')], rec({ protein: 12 }));
   assert.equal(r.recipes.length, 0); assert.equal(r.low, true);

@@ -35,7 +35,7 @@ addEventListener('popstate', (e) => {
   let v = e.state?.view;
   if (!SAFE.has(v) || (v === 'recipe' && !s.recipe) || (v === 'confirm' && !s.draft.length)) v = 'home';
   if (s.cook.state === 'loading') s.cook = { ...s.cook, state: 'idle', minutes: 0 };
-  if (v === 'settings') s.form = structuredClone(s.settings);
+  if (v === 'settings') Object.assign(s, { form: structuredClone(s.settings), addTool: false, toolError: '' });
   Object.assign(s, { view: v, error: '' }); render();
 });
 
@@ -153,7 +153,14 @@ const acts = {
     s.code = ''; await enter();
   }),
   home: () => go('home'),
-  settings: () => go('settings', { form: structuredClone(s.settings) }),
+  settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '' }),
+  'open-tool': () => { readForm(); s.addTool = true; render(); $('tool').focus(); },
+  'add-tool': () => {
+    readForm(); const out = R.addEquipment(s.form.equipment, $('tool').value);
+    s.toolError = out.error ?? '';
+    if (out.list) { s.form.equipment = out.list; s.addTool = false; s.error = ''; }
+    render(); (out.list ? root.querySelector('[data-act=open-tool]') : $('tool'))?.focus();
+  },
   toggle: (el) => {
     readForm(); const { key, val } = el.dataset, a = s.form[key];
     s.form[key] = a.includes(val) ? a.filter((x) => x !== val) : [...a, val]; s.error = ''; render();
@@ -161,7 +168,13 @@ const acts = {
   },
   'save-settings': () => guard(async () => {
     readForm();
+    if (s.addTool && $('tool').value.trim()) { // 打了字但忘記按「加入」，也一起存
+      const out = R.addEquipment(s.form.equipment, $('tool').value);
+      if (out.error) { s.toolError = out.error; render(); return $('tool').focus(); }
+      s.form.equipment = out.list;
+    }
     if (!s.form.equipment.length) { s.error = '至少選一種廚具，才能推薦你做得出來的料理。'; render(); return root.querySelector('.err').scrollIntoView({ block: 'center' }); }
+    if (s.form.equipment.length > R.MAX_EQUIPMENT) { s.error = `最多選 ${R.MAX_EQUIPMENT} 種廚具。`; return render(); }
     const { equipment, seasonings, avoid } = s.form;
     await db.saveSettings({ equipment, seasonings, avoid }); s.settings = { equipment, seasonings, avoid }; resetCook();
     go('home'); toast('設定儲存好了');
@@ -217,6 +230,7 @@ const acts = {
   }),
 };
 root.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
+root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
 root.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
 root.addEventListener('change', (e) => {
   if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; return pickPhoto(f); }
@@ -234,7 +248,7 @@ async function enter() {
   s.settings = await db.getSettings();
   s.items = await db.getItems();
   if (s.settings) go('home', {}, { replace: true });
-  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS) }, { replace: true });
+  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '' }, { replace: true });
 }
 installIcons();
 db.onUser(async (user) => {

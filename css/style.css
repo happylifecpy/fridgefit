@@ -63,6 +63,8 @@ h1:focus{outline:none}
 .chip{min-height:44px;padding:0 16px;border-radius:22px;border:2px solid #7C9DA3;background:var(--white);font-weight:500}
 [aria-pressed=true]{background:var(--ink)!important;color:var(--white);border-color:var(--ink)!important}
 .chip:disabled{color:#4F6B6E;background:var(--ice);border-style:dashed}
+.chip.dash{border-style:dashed;background:none;font-weight:700}
+.addtool{margin-top:14px}.addtool label{display:block;font-weight:700;margin-bottom:6px}.addtool>div{display:flex;gap:8px}.addtool .in{flex:1;min-width:0}.addtool .btn{width:auto;min-height:50px;border-radius:25px;font-size:16px}
 .sec{margin-bottom:26px}.sec h2{font-size:18px;font-weight:700;margin-bottom:10px}
 .hint{font-size:15px;line-height:1.55;margin-top:8px}
 /* 確認清單 */

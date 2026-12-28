@@ -118,6 +118,14 @@ def F5_我煮了與復原(b):
     l = list(logs().values()); assert len(l) == 1 and l[0]['protein'] == 42 and l[0]['kcal'] == 310, l
     t.click('復原'); t.p.wait_for_timeout(100); n = t.names(); assert any('青江菜' in x for x in n) and not any('剩一些' in x for x in n); assert logs() == {}; return t
 @case
+def F6_自訂廚具(b):
+    t = T(b); t.click('個人設定'); t.p.fill('#avoid', '花生'); t.click('其他'); t.click('加入', exact=True); t.see('請輸入廚具名稱')
+    t.p.fill('#tool', '壓力鍋'); t.shot('tool'); t.click('加入', exact=True); on = lambda n: t.p.get_by_role('button', name=n, exact=True).get_attribute('aria-pressed')
+    assert on('壓力鍋') == 'true' and t.p.input_value('#avoid') == '花生'
+    t.click('其他'); t.p.fill('#tool', '<b>舒肥機'); t.click('儲存設定'); t.see('設定儲存好了'); t.p.reload(); t.see('先吃這些'); t.click('個人設定')
+    assert on('壓力鍋') == 'true' and on('<b>舒肥機') == 'true'; t.shot('tool2')
+    t.click('壓力鍋', exact=True); assert t.p.get_by_role('button', name='壓力鍋', exact=True).count() == 0; t.click('儲存設定'); t.see('設定儲存好了'); return t
+@case
 def 上一頁不會壞掉(b):
     t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.p.go_back(); t.see('番茄雞胸滑蛋'); t.p.go_back(); t.see('先吃這些'); return t
 @case

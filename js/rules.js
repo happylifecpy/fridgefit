@@ -4,6 +4,7 @@ export const MIN_PROTEIN = 30;
 export const MAX_PHOTO_ITEMS = 30;
 export const LOCS = { fridge: '冷藏', freezer: '冷凍', room: '常溫' };
 export const EQUIPMENT = ['瓦斯爐或電磁爐', '電鍋', '氣炸鍋', '烤箱', '微波爐'];
+export const MAX_EQUIPMENT = 10; // 內建加自訂，和 firestore.rules 的上限一致
 export const SEASONINGS = ['油', '鹽', '醬油', '胡椒', '蒜頭', '米酒', '辣椒', '麻油', '咖哩粉'];
 export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '' };
 
@@ -69,6 +70,15 @@ export function groupItems(items, t = today()) {
   return g;
 }
 export const daysText = (d) => (d < 0 ? `過 ${-d} 天` : d === 0 ? '今天到期' : `剩 ${d} 天`);
+
+// 加一種自訂廚具。回傳新清單，或說明為什麼不能加。
+export function addEquipment(list, raw) {
+  const name = text(raw, 12);
+  if (!name) return { error: '請輸入廚具名稱。' };
+  if (list.includes(name)) return { list };
+  if (list.length >= MAX_EQUIPMENT) return { error: `最多選 ${MAX_EQUIPMENT} 種廚具。` };
+  return { list: [...list, name] };
+}
 
 /* ---------- 食材資料 ---------- */
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
