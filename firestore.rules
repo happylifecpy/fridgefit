@@ -21,10 +21,11 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if self(uid);
       allow create, update: if self(uid)
-        && request.resource.data.keys().hasOnly(['equipment', 'seasonings', 'avoid'])
+        && request.resource.data.keys().hasOnly(['equipment', 'seasonings', 'avoid', 'goal'])
         && request.resource.data.equipment is list && request.resource.data.equipment.size() <= 10
         && request.resource.data.seasonings is list && request.resource.data.seasonings.size() <= 20
-        && shortText(request.resource.data.avoid, 200);
+        && shortText(request.resource.data.avoid, 200)
+        && amount(request.resource.data.get('goal', null), 400);
 
       match /usage/{date} {
         function valid() {
@@ -52,6 +53,18 @@ service cloud.firestore {
           && amount(request.resource.data.protein, 500) && amount(request.resource.data.kcal, 9999)
           && request.resource.data.used is list && request.resource.data.used.size() <= 60;
       }
+    }
+
+    match /users/{uid}/favorites/{id} {
+      allow read, delete: if self(uid);
+      allow create, update: if self(uid)
+        && request.resource.data.keys().hasOnly(['name', 'minutes', 'protein', 'kcal', 'uses', 'seasonings', 'steps', 'savedAt'])
+        && shortText(request.resource.data.name, 30) && request.resource.data.name.size() > 0
+        && amount(request.resource.data.minutes, 30) && amount(request.resource.data.protein, 500) && amount(request.resource.data.kcal, 9999)
+        && request.resource.data.uses is list && request.resource.data.uses.size() > 0 && request.resource.data.uses.size() <= 60
+        && request.resource.data.seasonings is list && request.resource.data.seasonings.size() <= 20
+        && request.resource.data.steps is list && request.resource.data.steps.size() > 0 && request.resource.data.steps.size() <= 8
+        && request.resource.data.savedAt is int;
     }
 
     match /fridges/{fid} {

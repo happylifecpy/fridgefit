@@ -80,6 +80,9 @@ export const db = {
   async saveSettings(s) { store.set(key('settings'), { ...DEFAULT_SETTINGS, ...s }); },
   async getItems() { return Object.values(store.get(key('items'), {})); },
   async getLogs() { return Object.values(store.get(key('logs'), {})); },
+  async getFavs() { return Object.values(store.get(key('favs'), {})).sort((a, b) => b.savedAt - a.savedAt); },
+  async addFav(f) { store.set(key('favs'), { ...store.get(key('favs'), {}), [f.id]: f }); },
+  async dropFav(id) { const m = { ...store.get(key('favs'), {}) }; delete m[id]; store.set(key('favs'), m); },
   // 一次寫入多筆：set 新增或修改、del 刪除、log 煮飯紀錄
   async commit({ set = [], del = [], log = null, delLog = null }) {
     const items = store.get(key('items'), {}), logs = store.get(key('logs'), {});

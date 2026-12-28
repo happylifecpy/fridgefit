@@ -1,6 +1,6 @@
 // 正式資料版：介面和 data-mock.js 完全相同。
 import { CONFIG } from './config.js';
-import { today, withRetry, DEFAULT_SETTINGS } from './rules.js';
+import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS } from './rules.js';
 import { photoPrompt, photoSchema, recipePrompt, recipeSchema, chatSystem } from './ai.js';
 import * as F from '../vendor/firebase.js';
 
@@ -17,6 +17,7 @@ const user = () => F.doc(fs, 'users', me());
 const fridge = () => F.doc(fs, 'fridges', me());
 const item = (id) => F.doc(fs, 'fridges', me(), 'items', id);
 const log = (id) => F.doc(fs, 'users', me(), 'cookLogs', id);
+const fav = (id) => F.doc(fs, 'users', me(), 'favorites', id);
 const usage = () => F.doc(fs, 'users', me(), 'usage', today());
 
 export const db = {
@@ -37,9 +38,12 @@ export const db = {
     const s = await F.getDoc(user());
     return s.exists() ? { ...DEFAULT_SETTINGS, ...s.data() } : null;
   },
-  async saveSettings({ equipment, seasonings, avoid }) { await F.setDoc(user(), { equipment, seasonings, avoid }); },
+  async saveSettings({ equipment, seasonings, avoid, goal }) { await F.setDoc(user(), { equipment, seasonings, avoid, goal }); },
   async getItems() { return (await F.getDocs(F.collection(fs, 'fridges', me(), 'items'))).docs.map((d) => ({ ...d.data(), id: d.id })); },
   async getLogs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'cookLogs'), F.orderBy('at', 'desc'), F.limit(200)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
+  async getFavs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'favorites'), F.orderBy('savedAt', 'desc'), F.limit(MAX_FAVS)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
+  async addFav({ id, ...rest }) { await F.setDoc(fav(id), rest); },
+  async dropFav(id) { await F.deleteDoc(fav(id)); },
   async commit({ set = [], del = [], log: l = null, delLog = null }) {
     const b = F.writeBatch(fs);
     set.forEach(({ id, name, qty, cat, loc, bought, expires, partial }) => b.set(item(id), { name, qty, cat, loc, bought, expires, partial }));

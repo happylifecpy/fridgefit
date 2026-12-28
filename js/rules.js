@@ -6,7 +6,10 @@ export const LOCS = { fridge: '冷藏', freezer: '冷凍', room: '常溫' };
 export const EQUIPMENT = ['瓦斯爐或電磁爐', '電鍋', '氣炸鍋', '烤箱', '微波爐'];
 export const MAX_EQUIPMENT = 10; // 內建加自訂，和 firestore.rules 的上限一致
 export const SEASONINGS = ['油', '鹽', '醬油', '胡椒', '蒜頭', '米酒', '辣椒', '麻油', '咖哩粉'];
-export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '' };
+export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '', goal: null };
+export const MAX_GOAL = 400;   // 每日蛋白質目標上限（克）
+export const MAX_FAVS = 50;    // 最多收藏幾道
+export const MAX_USUALS = 6;   // 「再記一次」最多顯示幾個
 
 // null = 不能放在那裡
 export const CATS = {
@@ -165,6 +168,35 @@ export function makeLog({ id, kind, name, date, time, protein, kcal, used }, now
   if (Number.isNaN(k)) return { error: '熱量請填 0 到 9999 的數字，或留空。', field: 'kcal' };
   return { log: { id: id ?? newId(), kind: kind === 'cook' ? 'cook' : 'ate', name: n, date, at, protein: p, kcal: k, used: used ?? [] } };
 }
+// 每日蛋白質目標：留空就是不設定
+export function readGoal(v) {
+  const n = num(v, MAX_GOAL);
+  return Number.isNaN(n) || n === 0 ? { error: `請填 1 到 ${MAX_GOAL} 的數字，或留空。` } : { goal: n };
+}
+export function goalText(eaten, goal, unknown = 0) {
+  return `今天 ${eaten}／${goal} 克蛋白質，${eaten >= goal ? '達標了' : `還差 ${goal - eaten} 克`}${unknown ? `（${unknown} 筆沒填）` : ''}`;
+}
+// 常吃的東西：從自己記的外食整理，記過越多次排越前面，數字用最近一次的
+export function usuals(logs) {
+  const m = new Map();
+  for (const l of logs.filter((x) => x.kind === 'ate').sort((a, b) => b.at - a.at)) {
+    const u = m.get(l.name); if (u) u.count++; else m.set(l.name, { name: l.name, protein: l.protein ?? null, kcal: l.kcal ?? null, count: 1 });
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count).slice(0, MAX_USUALS); // sort 會保留原順序，同次數時最近的在前
+}
+export const logAgain = (u, now = Date.now()) => ({ id: newId(), kind: 'ate', name: u.name, date: today(new Date(now)), at: now, protein: u.protein, kcal: u.kcal, used: [] });
+
+/* ---------- 收藏料理 ---------- */
+export const toFav = (r, now = Date.now()) => ({ id: newId(), name: r.name, minutes: r.minutes, protein: r.protein, kcal: r.kcal, seasonings: r.seasonings, steps: r.steps, uses: r.uses.map(({ name, amount, cat }) => ({ name, amount, cat })), savedAt: now });
+// 收藏 -> 可以煮的料理：對照現在冰箱裡還沒過期的食材，先用快到期的
+export function fromFav(f, items, settings, t = today()) {
+  const left = items.filter((i) => daysLeft(i, t) >= 0).sort((a, b) => a.expires.localeCompare(b.expires));
+  const take = (test) => { const at = left.findIndex(test); return at < 0 ? null : left.splice(at, 1)[0].id; };
+  const ids = f.uses.map((u) => take((i) => i.name === u.name)); // 名字完全一樣的先配對
+  const uses = f.uses.map((u, n) => ({ ...u, id: ids[n] ?? take((i) => i.cat === u.cat && (i.name.includes(u.name) || u.name.includes(i.name))) }));
+  const avoid = splitAvoid(settings.avoid), all = [f.name, ...f.uses.map((u) => u.name), ...f.steps.map((x) => `${x.title} ${x.text}`)].join(' ');
+  return { ...f, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat)) };
+}
 export function dayTitle(d, t = today()) {
   const gap = diffDays(t, d);
   if (gap === 0) return '今天'; if (gap === 1) return '昨天';
@@ -186,6 +218,7 @@ export function chatContext(items, settings, recipe, logs = [], t = today()) {
   return {
     fridge: sorted.filter((i) => daysLeft(i, t) >= 0).map(row), pastEstimatedDate: sorted.filter((i) => daysLeft(i, t) < 0).map(row),
     equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid),
+    proteinGoal: settings.goal ?? '沒有設定',
     eatenToday: logs.filter((l) => l.date === t).map((l) => ({ name: l.name, protein: l.protein ?? '不知道', time: clock(l.at) })),
     currentRecipe: recipe ? { name: recipe.name, minutes: recipe.minutes, ingredients: recipe.uses.map((u) => `${u.name} ${u.amount}`.trim()), steps: recipe.steps.map((x) => `${x.title}：${x.text}`) } : null,
   };
@@ -229,7 +262,7 @@ export function checkRecipes(raw, { ids, payload }, items, t = today()) {
     if (!good) { rejected++; continue; }
     if (Number(r.protein) < MIN_PROTEIN) { low++; continue; }
     seen.add(name);
-    const used = [...new Map(uses.map((u) => { const i = byId.get(ids.get(u.id)); return [i.id, { id: i.id, name: i.name, amount: text(u.amount, 20) }]; })).values()];
+    const used = [...new Map(uses.map((u) => { const i = byId.get(ids.get(u.id)); return [i.id, { id: i.id, name: i.name, cat: i.cat, amount: text(u.amount, 20) }]; })).values()];
     ok.push({
       name, minutes: Math.round(r.minutes), protein: Math.round(r.protein), kcal: Math.round(r.kcal), uses: used, seasonings,
       steps: steps.map((s) => ({ title: text(s.title, 30), text: text(s.text, 200) })),

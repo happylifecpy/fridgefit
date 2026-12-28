@@ -89,6 +89,28 @@ test('飲食紀錄：檢查欄位、台灣時間、每天加總', () => {
   const g = R.groupLogs([b, c, log]); assert.deepEqual(g.map((d) => [d.date, d.list.length, d.protein, d.unknown]), [[T, 2, 35, 1], ['2026-12-27', 1, 35, 0]]); assert.equal(g[0].list[0].id, log.id);
   assert.equal(R.dayTitle(T, T), '今天'); assert.equal(R.dayTitle('2026-12-27', T), '昨天'); assert.equal(R.dayTitle('2026-12-26', T), '12/26（週六）'); assert.equal(R.dayTitle('2025-12-26', T), '2025/12/26（週五）');
 });
+test('蛋白質目標：可以留空，亂填會擋', () => {
+  assert.equal(R.readGoal('').goal, null); assert.equal(R.readGoal(null).goal, null); assert.equal(R.readGoal(' 120 ').goal, 120);
+  for (const x of ['0', '-5', '401', '很多']) assert.ok(R.readGoal(x).error, x);
+  assert.equal(R.goalText(81, 120), '今天 81／120 克蛋白質，還差 39 克'); assert.equal(R.goalText(125, 120, 1), '今天 125／120 克蛋白質，達標了（1 筆沒填）');
+});
+test('再記一次：次數多的在前、數字用最近的、不含自己煮的', () => {
+  const l = (name, at, protein, kind = 'ate') => ({ name, at, protein, kcal: null, kind });
+  const u = R.usuals([l('便當', 1, 30), l('便當', 5, 35), l('乳清', 9, 24), l('豆漿', 3, null), l('炒雞', 10, 40, 'cook')]);
+  assert.deepEqual(u.map((x) => [x.name, x.protein, x.count]), [['便當', 35, 2], ['乳清', 24, 1], ['豆漿', null, 1]]);
+  const g = R.logAgain(u[0], Date.parse('2026-12-28T16:30:00Z')); assert.equal(g.date, '2026-12-29'); assert.equal(g.kind, 'ate'); assert.equal(g.protein, 35);
+});
+test('收藏：存下完整做法，再打開時對照現在的冰箱', () => {
+  const items = [mk('雞胸肉', 'poultry', 'fridge'), mk('青江菜', 'leafy', 'fridge')];
+  const r = run(items, rec({ ingredients: [{ id: 'i1', amount: '1 片' }, { id: 'i2', amount: '1 把' }] })).recipes[0], f = R.toFav(r, 5);
+  assert.deepEqual(Object.keys(f).sort(), ['id', 'kcal', 'minutes', 'name', 'protein', 'savedAt', 'seasonings', 'steps', 'uses']);
+  assert.deepEqual(Object.keys(f.uses[0]).sort(), ['amount', 'cat', 'name']);
+  const full = R.fromFav(f, items, S, T); assert.deepEqual(full.missing, []); assert.equal(full.uses.find((u) => u.name === '雞胸肉').id, items[0].id); assert.match(full.raw.join(), /粉紅色/);
+  assert.deepEqual(R.fromFav(f, [], S, T).missing.sort(), ['雞胸肉', '青江菜'].sort());
+  const old = mk('雞胸肉', 'poultry', 'fridge', '2026-12-01'), near = mk('去皮雞胸肉', 'poultry', 'fridge'), other = mk('雞胸肉口味餅乾', 'other', 'room');
+  assert.deepEqual(R.fromFav(f, [old, other], S, T).missing.includes('雞胸肉'), true); assert.equal(R.fromFav(f, [old, near], S, T).uses.find((u) => u.name === '雞胸肉').id, near.id);
+  assert.deepEqual(R.fromFav(f, items, { ...S, avoid: '雞胸、花生' }, T).avoided, ['雞胸']);
+});
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
   assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
   assert.deepEqual(R.addEquipment(['電鍋'], '電鍋').list, ['電鍋']);

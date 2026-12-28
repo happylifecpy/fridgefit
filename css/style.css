@@ -145,6 +145,17 @@ h1:focus{outline:none}
 .tl li::before{content:'';position:absolute;left:53px;top:16px;width:17px;height:17px;border-radius:50%;box-sizing:border-box;background:var(--yolk);border:3px solid var(--ink)}
 .tl .ate::before{background:var(--white)}
 .kind{display:inline-block;margin-right:8px;font-size:14px}
+/* 目標、收藏、再記一次 */
+.meter{display:block;width:100%;height:8px;margin:6px 0 3px;border-radius:4px;background:var(--ice2);overflow:hidden}.meter i{display:block;height:100%;border-radius:4px;background:var(--ink)}
+.ask>span{flex:1;min-width:0}
+.goal{display:flex;align-items:center;gap:10px}.goal .in{width:130px}
+.bars{display:grid;gap:10px;margin-top:24px}.cook .bars{margin:4px 0 14px}
+.top h1{flex:1;min-width:0}
+.favbtn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 11px;border:2px solid var(--ink);border-radius:22px;background:var(--white);font-size:16px;font-weight:700}
+.favbtn[aria-pressed=true] svg{color:var(--yolk)}
+.lack{margin-top:8px;font-size:15px}.lack.all{font-weight:700}
+.body>.note:first-child,.body>.note+.note{margin-bottom:12px}
+.again{margin-bottom:26px}.again h2{font-size:18px;font-weight:700;margin-bottom:10px}.again .chip{max-width:100%;overflow-wrap:anywhere;font-size:15px}
 /* 提示 */
 #toast{position:fixed;z-index:5;left:20px;right:20px;bottom:calc(106px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;pointer-events:none}
 #toast div{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;padding:4px 6px 4px 16px;border-radius:8px;background:var(--ink);color:var(--white)}

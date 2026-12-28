@@ -7,7 +7,7 @@ import { shrinkPhoto } from './image.js';
 const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
 const root = document.getElementById('app'), toastBox = document.getElementById('toast'), side = document.getElementById('side');
 const $ = (id) => document.getElementById(id);
-const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], logs: [], errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -42,7 +42,7 @@ function syncSide(force = false) {
 }
 matchMedia('(min-width:900px)').addEventListener('change', () => { root.inert = s.chat.open && !!s.settings && !wide(); });
 // 「上一頁」也要能用：每次換頁都留一筆紀錄。返回時回到首頁，避免停在已經結束的步驟。
-const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe', 'diary']);
+const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe', 'diary', 'favs']);
 function go(view, patch = {}, { replace = false } = {}) {
   Object.assign(s, { error: '', menu: false }, patch, { view });
   try { history[replace ? 'replaceState' : 'pushState']({ view }, ''); } catch { /* 內嵌預覽可能不允許 */ }
@@ -55,7 +55,7 @@ addEventListener('popstate', (e) => {
   let v = e.state?.view;
   if (!SAFE.has(v) || (v === 'recipe' && !s.recipe) || (v === 'confirm' && !s.draft.length)) v = 'home';
   if (s.cook.state === 'loading') s.cook = { ...s.cook, state: 'idle', minutes: 0 };
-  if (v === 'settings') Object.assign(s, { form: structuredClone(s.settings), addTool: false, toolError: '' });
+  if (v === 'settings') Object.assign(s, { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '' });
   Object.assign(s, { view: v, error: '', menu: false }); render();
 });
 
@@ -70,7 +70,7 @@ function toast(text, undo) {
 const netText = () => (navigator.onLine === false ? '現在沒有網路。連上網路後再試一次。' : '沒有存成功。請再試一次。');
 async function guard(fn) {
   if (busy) return; busy = true;
-  try { await fn(); } catch (e) { console.error(e); s.error = netText(); if (['home', 'cook', 'recipe', 'diary'].includes(s.view)) toast(s.error); render(); } finally { busy = false; }
+  try { await fn(); } catch (e) { console.error(e); s.error = netText(); if (['home', 'cook', 'recipe', 'diary', 'favs'].includes(s.view)) toast(s.error); render(); } finally { busy = false; }
 }
 // 食材變了，之前推薦的料理就不準了
 const resetCook = () => { s.cook = { state: 'idle', minutes: 0, recipes: null, seen: [] }; s.recipe = null; };
@@ -172,7 +172,7 @@ function ask(text) {
 
 /* ---------- 編輯表單 ---------- */
 function readForm() {
-  if (s.view === 'settings') s.form.avoid = $('avoid').value;
+  if (s.view === 'settings') Object.assign(s.form, { avoid: $('avoid').value, goal: $('goal').value });
   if (s.view === 'edit') Object.assign(s.form, { name: $('name').value, qty: $('qty').value, expires: $('expires').value });
 }
 function openEdit(item, isDraft, isNew = false) { go('edit', { form: { ...item, isDraft, isNew, msg: '' } }); }
@@ -204,7 +204,7 @@ const acts = {
   }),
   account: () => { s.menu = !s.menu; render(); $('me').focus(); },
   home: () => go('home'),
-  settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '' }),
+  settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '' }),
   'open-tool': () => { readForm(); s.addTool = true; render(); $('tool').focus(); },
   'add-tool': () => {
     readForm(); const out = R.addEquipment(s.form.equipment, $('tool').value);
@@ -226,8 +226,10 @@ const acts = {
     }
     if (!s.form.equipment.length) { s.error = '至少選一種廚具，才能推薦你做得出來的料理。'; render(); return root.querySelector('.err').scrollIntoView({ block: 'center' }); }
     if (s.form.equipment.length > R.MAX_EQUIPMENT) { s.error = `最多選 ${R.MAX_EQUIPMENT} 種廚具。`; return render(); }
-    const { equipment, seasonings, avoid } = s.form;
-    await db.saveSettings({ equipment, seasonings, avoid }); s.settings = { equipment, seasonings, avoid }; resetCook();
+    const { goal, error } = R.readGoal(s.form.goal);
+    s.goalError = error ?? ''; if (error) { s.error = ''; render(); return $('goal').focus(); }
+    const { equipment, seasonings, avoid } = s.form, next = { equipment, seasonings, avoid, goal };
+    await db.saveSettings(next); s.settings = next; resetCook();
     go('home'); toast('設定儲存好了');
   }),
   add: () => { job++; if (s.cook.state === 'loading') resetCook(); go('add'); },
@@ -281,6 +283,24 @@ const acts = {
     if (out.error) { s.error = out.error; s.errorField = out.field; render(); return $(out.field).focus(); }
     await saveLog(out.log); go('diary'); toast('記好了');
   }),
+  again: (el) => guard(async () => {
+    const u = R.usuals(s.logs).find((x) => x.name === el.dataset.name); if (!u) return;
+    const log = R.logAgain(u); await saveLog(log); render();
+    toast(`記了${log.name}`, async () => { await saveLog(null, log.id); if (s.view === 'diary') render(); });
+  }),
+  favs: () => go('favs'),
+  'open-fav': (el) => go('recipe', { recipeFrom: 'favs', recipe: R.fromFav(s.favs.find((f) => f.id === el.dataset.id), s.items, s.settings) }),
+  fav: () => guard(async () => {
+    const r = s.recipe, old = s.favs.find((f) => f.id === r.favId);
+    const add = async (f) => { await db.addFav(f); s.favs = [f, ...s.favs].sort((a, b) => b.savedAt - a.savedAt); r.favId = f.id; };
+    const drop = async (f) => { await db.dropFav(f.id); s.favs = s.favs.filter((x) => x.id !== f.id); };
+    const redo = () => { if (['recipe', 'favs', 'cook', 'home'].includes(s.view)) render(); };
+    if (old) { await drop(old); redo(); toast('取消收藏了', async () => { await add(old); redo(); }); } else {
+      if (s.favs.length >= R.MAX_FAVS) return toast(`最多收藏 ${R.MAX_FAVS} 道，先取消幾道再加`);
+      await add(R.toFav(r)); redo(); toast('收藏好了');
+    }
+    $('fav')?.focus();
+  }),
   'drop-log': (el) => guard(async () => {
     const l = s.logs.find((x) => x.id === el.dataset.id);
     await saveLog(null, l.id); render(); toast(`${l.name}刪除了`, async () => { await saveLog(l); render(); });
@@ -292,10 +312,10 @@ const acts = {
   minutes: (el) => recommend(Number(el.dataset.val)),
   more: () => recommend(s.cook.minutes, true),
   'retry-cook': () => recommend(s.cook.minutes),
-  recipe: (el) => go('recipe', { recipe: s.cook.recipes[Number(el.dataset.n)] }),
+  recipe: (el) => go('recipe', { recipeFrom: '', recipe: s.cook.recipes[Number(el.dataset.n)] }),
   'back-cook': () => go(root.clientWidth >= 860 ? 'home' : 'cook'),
   'back-recipe': () => go('recipe'),
-  cooked: () => go('cooked', { used: s.recipe.uses.filter((u) => s.items.some((i) => i.id === u.id)).map((u) => ({ id: u.id, done: true })) }),
+  cooked: () => go('cooked', { used: s.recipe.uses.filter((u) => u.id && s.items.some((i) => i.id === u.id)).map((u) => ({ id: u.id, done: true })) }),
   used: (el) => { s.used.find((u) => u.id === el.dataset.id).done = el.dataset.val === 'done'; render(); [...root.querySelectorAll('.opt')].find((b) => b.dataset.id === el.dataset.id && b.dataset.val === el.dataset.val)?.focus(); },
   'commit-cook': () => guard(async () => {
     const pick = (done) => s.used.filter((u) => u.done === done).map((u) => s.items.find((i) => i.id === u.id));
@@ -303,7 +323,7 @@ const acts = {
     const log = { id: R.newId(), kind: 'cook', date: R.today(), at: Date.now(), name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name) };
     await save({ del: gone.map((i) => i.id), set: left.map((i) => ({ ...i, partial: true })), log });
     go('home');
-    toast('冰箱更新好了', async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
+    toast(gone.length + left.length ? '冰箱更新好了' : '記到飲食紀錄了', async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
   }),
 };
 document.addEventListener('click', (e) => { if (s.menu && !e.target.closest('.account')) { s.menu = false; render(); } }, true);
@@ -333,10 +353,10 @@ function chatWasOpen() { try { return localStorage.getItem('ff-chat') !== '0'; }
 /* ---------- 啟動 ---------- */
 async function enter() {
   s.settings = await db.getSettings();
-  [s.items, s.logs] = await Promise.all([db.getItems(), db.getLogs()]);
+  [s.items, s.logs, s.favs] = await Promise.all([db.getItems(), db.getLogs(), db.getFavs()]);
   s.chat.open = matchMedia('(min-width:1240px)').matches && chatWasOpen(); // 螢幕夠寬就直接放在旁邊
   if (s.settings) go('home', {}, { replace: true });
-  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '' }, { replace: true });
+  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '', goalError: '' }, { replace: true });
 }
 installIcons();
 db.onUser(async (user) => {
