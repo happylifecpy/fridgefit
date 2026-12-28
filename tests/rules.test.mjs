@@ -63,7 +63,7 @@ test('搜尋連結：網址正確編碼，名稱裡的符號不會弄壞網址',
 test('聊天：過期食材分開、帶上禁忌和料理、回答去掉 Markdown', () => {
   const c = R.chatContext([mk('豆腐', 'tofu', 'fridge', '2026-12-01'), mk('雞胸肉', 'poultry', 'fridge')], { ...S, avoid: '花生' }, { name: 'A', minutes: 10, uses: [{ name: '雞胸肉', amount: '1 片' }], steps: [{ title: '切', text: '切片' }] }, T);
   assert.deepEqual(c.fridge.map((i) => i.name), ['雞胸肉']); assert.deepEqual(c.pastEstimatedDate.map((i) => i.name), ['豆腐']);
-  assert.deepEqual(c.avoid, ['花生']); assert.equal(c.currentRecipe.name, 'A');
+  assert.equal(c.fridge[0].status, '快過期，先吃'); assert.deepEqual(c.avoid, ['花生']); assert.equal(c.currentRecipe.name, 'A');
   assert.equal(R.cleanReply('## 標題\n**粗體**\n- 一'), '標題\n粗體\n・一');
 });
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {

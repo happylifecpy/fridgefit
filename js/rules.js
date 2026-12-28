@@ -135,7 +135,8 @@ export function searchLinks(name) {
 export const CHAT_MAX = 300;   // 每則訊息字數
 export const CHAT_MEMORY = 8;  // 只帶最近幾則給 AI
 export function chatContext(items, settings, recipe, t = today()) {
-  const row = (i) => ({ name: i.name, amount: i.partial ? `${i.qty}（剩一些）` : i.qty, storage: LOCS[i.loc], daysLeft: daysLeft(i, t) });
+  const row = (i) => ({ name: i.name, amount: i.partial ? `${i.qty}（剩一些）` : i.qty, storage: LOCS[i.loc], daysLeft: daysLeft(i, t), status: status(daysLeft(i, t)) });
+  const status = (d) => (d < 0 ? '已過估計期限' : d <= SOON_DAYS ? '快過期，先吃' : d <= 7 ? '這週吃完就好' : '還能放很久，不急');
   const sorted = [...items].sort((a, b) => a.expires.localeCompare(b.expires));
   return {
     fridge: sorted.filter((i) => daysLeft(i, t) >= 0).map(row), pastEstimatedDate: sorted.filter((i) => daysLeft(i, t) < 0).map(row),
