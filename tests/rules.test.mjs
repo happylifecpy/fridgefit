@@ -19,6 +19,13 @@ test('保存天數照規格書', () => {
   for (const [k, [f, z]] of Object.entries(want)) assert.deepEqual([R.CATS[k].fridge, R.CATS[k].freezer], [f, z], k);
   assert.equal(R.CATS.other.room, 180); assert.equal(R.CATS.vegetable.room, 5);
 });
+test('真照片抓到的錯：吐司不能放半年、高麗菜蒜頭不該太短', () => {
+  const see = (name, category, storage) => R.parsePhoto({ items: [{ name, quantity: 1, unit: '份', category, storage, confident: true }] }, T)[0];
+  assert.deepEqual([see('全麥吐司', 'other', 'room').cat, see('吐司', 'other', 'room').expires], ['bread', '2026-12-31']);
+  assert.equal(see('高麗菜', 'leafy', 'fridge').expires, '2027-01-04'); assert.equal(see('大蒜', 'root', 'room').expires, '2027-01-11'); assert.equal(see('馬鈴薯', 'root', 'room').cat, 'bulb');
+  for (const [n, c] of [['麵包粉', 'other'], ['蒜頭酥', 'other'], ['馬鈴薯沙拉', 'leftover'], ['炒高麗菜', 'leftover'], ['紅蘿蔔', 'root'], ['菠菜', 'leafy']]) assert.equal(see(n, c, 'fridge').cat, c, n);
+  assert.equal(see('白米', 'other', 'room').unsure, false); assert.equal(see('神秘點心', 'other', 'room').unsure, true);
+});
 test('雞肉改放冷凍會重算；蛋不能冷凍；雞肉不能常溫', () => {
   const c = mk('雞胸肉', 'poultry', 'fridge');
   assert.equal(c.expires, '2026-12-30');

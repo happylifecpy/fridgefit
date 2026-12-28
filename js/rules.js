@@ -24,12 +24,15 @@ export const CATS = {
   deli:      { label: '火腿、即食肉',     fridge: 3,  freezer: 30,   room: null, icon: 'ham' },
   leftover:  { label: '熟食、剩菜',       fridge: 3,  freezer: 60,   room: null, icon: 'bowl' },
   leafy:     { label: '葉菜',             fridge: 4,  freezer: 30,   room: 4,    icon: 'bokchoy' },
+  cabbage:   { label: '高麗菜、大白菜',   fridge: 7,  freezer: 60,   room: 4,    icon: 'cabbage' },
   mushroom:  { label: '菇類',             fridge: 5,  freezer: 30,   room: 5,    icon: 'mushroom' },
   vegetable: { label: '其他蔬菜',         fridge: 7,  freezer: 60,   room: 5,    icon: 'pepper' },
   root:      { label: '根莖類',           fridge: 14, freezer: 60,   room: 5,    icon: 'carrot' },
+  bulb:      { label: '洋蔥、蒜頭、馬鈴薯', fridge: 14, freezer: 60, room: 14,  icon: 'onion' },
   fruit:     { label: '水果',             fridge: 7,  freezer: 60,   room: 5,    icon: 'apple' },
   tofu:      { label: '豆腐',             fridge: 4,  freezer: 60,   room: null, icon: 'tofu' },
   dairy:     { label: '鮮奶、優格',       fridge: 7,  freezer: 30,   room: null, icon: 'milk' },
+  bread:     { label: '麵包、吐司',       fridge: 7,  freezer: 90,   room: 3,    icon: 'bread' },
   other:     { label: '其他（米、麵、罐頭）', fridge: 5, freezer: 30, room: 180,  icon: 'jar' },
 };
 
@@ -96,6 +99,13 @@ export function makeItem({ name, qty, cat, loc, expires, bought }, t = today()) 
   return { id: newId(), name: text(name, 40), qty: text(qty, 20), cat: c, loc: l, bought: b, expires: isDate(expires) ? expires : estimate(c, l, b), partial: false };
 }
 
+// AI 常把這幾樣分錯，天數會差很多（例如吐司被當成米麵罐頭），所以用名稱再對一次。
+const RENAME = [[/(吐司|麵包|饅頭|貝果|餐包)$/, 'bread'], [/(洋蔥|大蒜|蒜頭|馬鈴薯|洋芋)$/, 'bulb'], [/(高麗菜|大白菜|包心白菜|娃娃菜)$/, 'cabbage']];
+const MIXED = ['other', 'root', 'leafy', 'vegetable'];
+export const fixCat = (name, cat) => ((MIXED.includes(cat) || !CATS[cat]) && RENAME.find(([re]) => re.test(name))?.[1]) || cat;
+// 「其他」放常溫會給半年，只有看得出是乾貨或罐頭才不用再確認
+const DRY = /米|麵|粉|罐|醬|油|醋|糖|鹽|茶|咖啡|餅乾|堅果|杏仁|花生|腰果|核桃|燕麥|穀|豆$|乾$|海苔/;
+
 // AI 辨識結果 -> 確認清單。格式不對就丟錯，讓畫面顯示重試。
 export function parsePhoto(raw, t = today()) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -103,7 +113,8 @@ export function parsePhoto(raw, t = today()) {
   return data.items.filter((x) => x && text(x.name, 40)).slice(0, MAX_PHOTO_ITEMS).map((x) => {
     const n = Number(x.quantity);
     const qty = n > 0 ? `${n} ${text(x.unit, 8)}`.trim() : '';
-    return { ...makeItem({ name: x.name, qty, cat: x.category, loc: x.storage }, t), unsure: x.confident !== true || !CATS[x.category] };
+    const item = makeItem({ name: x.name, qty, cat: fixCat(text(x.name, 40), x.category), loc: x.storage }, t);
+    return { ...item, unsure: x.confident !== true || !CATS[x.category] || (item.cat === 'other' && item.loc === 'room' && !DRY.test(item.name)) };
   });
 }
 
