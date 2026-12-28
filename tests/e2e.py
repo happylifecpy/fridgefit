@@ -47,7 +47,7 @@ def F0_登入與邀請碼(b):
     t.click('個人設定'); t.click('登出'); t.see('用 Google 帳號登入'); t.click('用 Google 帳號登入'); t.see('先吃這些'); return t
 @case
 def F1_拍照加入食材(b):
-    t = T(b, which='從空冰箱開始'); t.see('冰箱還是空的'); t.shot('empty')
+    t = T(b, which='從空冰箱開始'); t.see('冰箱還是空的'); t.see('今天還沒有紀錄'); t.shot('empty')
     t.click('拍照加入食材'); t.shot('add'); t.upload(); t.see('看到 5 樣食材'); t.see('請確認')
     t.p.reload(); t.see('冰箱還是空的')  # 沒按加入就不會存
     t.click('拍照加入食材'); t.upload('#cam'); t.see('看到 5 樣食材'); t.shot('confirm')
