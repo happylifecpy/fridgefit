@@ -43,7 +43,7 @@ export const db = {
   async getLogs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'cookLogs'), F.orderBy('at', 'desc'), F.limit(200)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
   async getFavs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'favorites'), F.orderBy('savedAt', 'desc'), F.limit(MAX_FAVS)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
   async addFav({ id, ...rest }) { await F.setDoc(fav(id), rest); },
-  async dropFav(id) { await F.deleteDoc(fav(id)); },
+  async dropFav(id) { const b = F.writeBatch(fs); b.delete(fav(id)); await b.commit(); },
   async commit({ set = [], del = [], log: l = null, delLog = null }) {
     const b = F.writeBatch(fs);
     set.forEach(({ id, name, qty, cat, loc, bought, expires, partial }) => b.set(item(id), { name, qty, cat, loc, bought, expires, partial }));

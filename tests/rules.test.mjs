@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as R from '../js/rules.js';
 const T = '2026-12-28';
 const mk = (name, cat, loc, bought) => R.makeItem({ name, cat, loc, bought, qty: '1 份' }, T);
@@ -128,4 +129,12 @@ test('最多 3 道，用到快過期食材的排前面，生食有提醒', () =>
   const r = run(items, [rec({ name: 'A', ingredients: [{ id: 'i2', amount: '1' }] }), rec({ name: 'B' }), rec({ name: 'C' }), rec({ name: 'D' })]);
   assert.equal(r.recipes.length, 3); assert.equal(r.recipes[0].name, 'B'); assert.match(r.recipes[0].raw.join(), /粉紅色/); assert.deepEqual(r.recipes[1].raw.length <= 1, true); assert.deepEqual(R.doneness(['leafy', 'tofu']), []);
   assert.deepEqual(r.recipes[0].soon, ['雞胸肉']);
+});
+test('正式資料版用到的 Firebase 函式都有打包，兩套資料層的功能相同', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), real = read('js/data-firebase.js');
+  const used = new Set([...real.matchAll(/\bF\.(\w+)/g)].map((m) => m[1]));
+  const have = [...read('vendor/firebase.js').matchAll(/export\s*\{([^}]*)\}/g)].flatMap((m) => m[1].split(',')).map((x) => x.trim().split(/\s+as\s+/).pop());
+  assert.deepEqual([...used].filter((u) => !have.includes(u)), []);
+  const names = (src) => [...src.slice(src.indexOf('export const db')).matchAll(/^  (?:async )?(\w+)(?=[(:])/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(names(real), names(read('js/data-mock.js')));
 });
