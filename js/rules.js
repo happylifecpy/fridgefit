@@ -121,6 +121,31 @@ export function recipeRequest(items, settings, minutes, exclude = [], t = today(
   return { ids, payload: { minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
 }
 
+// 用搜尋連結，不讓 AI 給網址，避免出現不存在的假連結。
+export function searchLinks(name) {
+  const q = encodeURIComponent(name);
+  return [
+    { label: 'YouTube 影片', hint: '看別人怎麼煮', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} 做法`)}` },
+    { label: '愛料理食譜', hint: '台灣網友的做法', url: `https://icook.tw/search/${q}` },
+    { label: 'Google 搜尋', hint: '更多食譜和文章', url: `https://www.google.com/search?q=${encodeURIComponent(`${name} 食譜`)}` },
+  ];
+}
+
+/* ---------- 問問冰箱 ---------- */
+export const CHAT_MAX = 300;   // 每則訊息字數
+export const CHAT_MEMORY = 8;  // 只帶最近幾則給 AI
+export function chatContext(items, settings, recipe, t = today()) {
+  const row = (i) => ({ name: i.name, amount: i.partial ? `${i.qty}（剩一些）` : i.qty, storage: LOCS[i.loc], daysLeft: daysLeft(i, t) });
+  const sorted = [...items].sort((a, b) => a.expires.localeCompare(b.expires));
+  return {
+    fridge: sorted.filter((i) => daysLeft(i, t) >= 0).map(row), pastEstimatedDate: sorted.filter((i) => daysLeft(i, t) < 0).map(row),
+    equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid),
+    currentRecipe: recipe ? { name: recipe.name, minutes: recipe.minutes, ingredients: recipe.uses.map((u) => `${u.name} ${u.amount}`.trim()), steps: recipe.steps.map((x) => `${x.title}：${x.text}`) } : null,
+  };
+}
+// AI 回答只當純文字顯示，順便拿掉 Markdown 符號
+export const cleanReply = (s) => String(s ?? '').replace(/\*\*|__|`/g, '').replace(/^#{1,6}\s*/gm, '').replace(/^\s*[*-]\s+/gm, '・').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
+
 // 熟度提醒固定由程式寫，不靠 AI 記得。
 export function doneness(cats) {
   const has = (...c) => c.some((x) => cats.includes(x));

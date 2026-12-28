@@ -55,6 +55,17 @@ test('不合規則的料理會被擋掉', () => {
   for (const [k, v] of Object.entries(bad)) assert.equal(run(items, rec(v)).recipes.length, 0, k);
   assert.equal(run(items, rec({ steps: [{ title: '收尾', text: '撒上花生碎。' }] }), { ...S, avoid: '花生' }).recipes.length, 0);
 });
+test('搜尋連結：網址正確編碼，名稱裡的符號不會弄壞網址', () => {
+  const l = R.searchLinks('蒜香&雞胸 #1');
+  assert.equal(l.length, 3);
+  for (const x of l) { const u = new URL(x.url); assert.equal(u.protocol, 'https:'); assert.equal(u.hash, ''); assert.ok(decodeURIComponent(u.href.replace(/\+/g, ' ')).includes('蒜香&雞胸 #1')); }
+});
+test('聊天：過期食材分開、帶上禁忌和料理、回答去掉 Markdown', () => {
+  const c = R.chatContext([mk('豆腐', 'tofu', 'fridge', '2026-12-01'), mk('雞胸肉', 'poultry', 'fridge')], { ...S, avoid: '花生' }, { name: 'A', minutes: 10, uses: [{ name: '雞胸肉', amount: '1 片' }], steps: [{ title: '切', text: '切片' }] }, T);
+  assert.deepEqual(c.fridge.map((i) => i.name), ['雞胸肉']); assert.deepEqual(c.pastEstimatedDate.map((i) => i.name), ['豆腐']);
+  assert.deepEqual(c.avoid, ['花生']); assert.equal(c.currentRecipe.name, 'A');
+  assert.equal(R.cleanReply('## 標題\n**粗體**\n- 一'), '標題\n粗體\n・一');
+});
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
   assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
   assert.deepEqual(R.addEquipment(['電鍋'], '電鍋').list, ['電鍋']);

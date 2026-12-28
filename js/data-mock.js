@@ -85,13 +85,19 @@ export const db = {
     if (log) logs[log.id] = log; if (delLog) delete logs[delLog];
     store.set(key('items'), items); store.set(key('logs'), logs);
   },
-  async getUsage() { return store.get(key(`usage:${today()}`), { photo: 0, recipe: 0 }); },
+  async getUsage() { return store.get(key(`usage:${today()}`), { photo: 0, recipe: 0, chat: 0 }); },
   async bumpUsage(kind) {
     const u = await this.getUsage();
-    if (u[kind] >= CONFIG.limits[kind]) return false;
-    store.set(key(`usage:${today()}`), { ...u, [kind]: u[kind] + 1 });
+    if ((u[kind] ?? 0) >= CONFIG.limits[kind]) return false;
+    store.set(key(`usage:${today()}`), { ...u, [kind]: (u[kind] ?? 0) + 1 });
     return true;
   },
   aiPhoto: () => fake('photo', () => PHOTO),
+  aiChat: (ctx, history) => fake('chat', () => {
+    const q = history.at(-1).text, first = ctx.fridge[0];
+    if (/沒有|代替|換成/.test(q)) return '可以換！沒有的話，用味道接近的就好。\n・醬油可以用鹽加一點點糖\n・蒜頭可以用蔥或薑';
+    if (/熟/.test(q)) return '切開最厚的地方看：沒有粉紅色、流出的肉汁是清的，就熟了。還有粉紅色就再煮 2 分鐘。';
+    return first ? `先用${first.name}吧，只剩 ${first.daysLeft} 天。切小塊中大火快炒，加點鹽和胡椒就很好吃。（這是示範回答）` : '冰箱還是空的，先加幾樣食材，我再幫你想。（這是示範回答）';
+  }),
   aiRecipes: (payload) => fake('recipe', () => cook(payload)),
 };

@@ -28,15 +28,17 @@ service cloud.firestore {
       match /usage/{date} {
         function valid() {
           let d = request.resource.data;
-          return day(date) && d.keys().hasOnly(['photo', 'recipe'])
+          return day(date) && d.keys().hasOnly(['photo', 'recipe', 'chat'])
             && d.photo is int && d.recipe is int
-            && d.photo >= 0 && d.photo <= 10 && d.recipe >= 0 && d.recipe <= 20;
+            && d.photo >= 0 && d.photo <= 10 && d.recipe >= 0 && d.recipe <= 20
+            && d.get('chat', 0) is int && d.get('chat', 0) >= 0 && d.get('chat', 0) <= 15;
         }
         allow get: if self(uid);
         allow create: if self(uid) && valid();
         allow update: if self(uid) && valid()
           && request.resource.data.photo >= resource.data.photo
-          && request.resource.data.recipe >= resource.data.recipe;
+          && request.resource.data.recipe >= resource.data.recipe
+          && request.resource.data.get('chat', 0) >= resource.data.get('chat', 0);
       }
 
       match /cookLogs/{id} {

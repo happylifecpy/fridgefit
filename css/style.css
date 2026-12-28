@@ -103,6 +103,23 @@ h1:focus{outline:none}
 .used li{display:flex;align-items:center;gap:10px;margin-bottom:20px}
 .used .t{flex:1;min-width:0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}.used .t b{font-size:17px}
 .opt{flex:none;min-height:44px;padding:0 10px;border:2px solid var(--ink);border-radius:8px;background:var(--white);font-size:15px;font-weight:700}
+/* 問問冰箱 */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ask{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 16px;border:2px solid var(--ink);border-radius:8px;background:var(--white);text-align:left;line-height:1.4;font-size:15px}
+.ask b{display:block;font-size:17px}.ask svg{flex:none}
+.home main>.ask{width:calc(100% - 40px);margin:0 20px 10px}
+.links{margin:24px 0}.links h2{font-size:18px;font-weight:700;margin-bottom:10px}
+.links ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.links a{display:block;height:100%;min-height:72px;padding:10px 12px;background:var(--white);border-radius:8px;text-decoration:none;line-height:1.4}
+.links b{display:block;text-decoration:underline;text-underline-offset:4px}.links span{font-size:14px}
+.talk{display:flex;flex-direction:column;gap:12px}
+.talk li{max-width:86%;padding:11px 15px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.talk .mine{align-self:flex-end;background:var(--ink);color:var(--white);border-bottom-right-radius:3px}
+.talk .theirs{align-self:flex-start;background:var(--white);border-bottom-left-radius:3px}
+.talk .bar{margin:8px 0;width:120px}
+.chatpage .chips{margin-top:22px}
+.say{display:flex;gap:8px;align-items:flex-end}.say textarea{flex:1;min-width:0;height:auto;min-height:50px;max-height:140px;padding:10px 14px;line-height:1.5;resize:none;field-sizing:content}
+.say .btn{width:auto;min-height:50px;border-radius:25px;font-size:16px}
 /* 提示 */
 #toast{position:fixed;z-index:5;left:20px;right:20px;bottom:calc(106px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;pointer-events:none}
 #toast div{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;padding:4px 6px 4px 16px;border-radius:8px;background:var(--ink);color:var(--white)}
@@ -112,6 +129,7 @@ h1:focus{outline:none}
  .home>.left{padding:20px 0 40px;min-width:0}
  .home header{padding:8px 32px 18px}.home header h1{font-size:38px}
  .home .deskadd{display:block!important;width:auto;margin-right:12px}
+ .home main>.ask{width:calc(100% - 64px);margin:0 32px 14px}
  .expired{margin:0 32px 10px;padding-left:18px;font-size:16px}
  .shelf{margin-top:26px}.shelf h2{padding:0 32px 6px;font-size:20px}
  .row{padding:0 32px;display:flex;flex-wrap:wrap;gap:16px}
@@ -125,5 +143,6 @@ h1:focus{outline:none}
  .pane .show{margin:28px -28px}
  #toast{bottom:32px}
 }
+@media(max-width:480px){.links ul{grid-template-columns:1fr}.links a{min-height:0;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px}}
 @media(max-width:350px){.homefoot .btn{font-size:16px}.unit .food{width:56px;height:56px;margin-top:10px}.tag{font-size:13px}.tag b{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.6}}

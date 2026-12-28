@@ -26,7 +26,7 @@ python -m http.server 8000
 | `js/rules.js` | 業務規則：保存天數、分層、檢查 AI 結果 |
 | `js/app.js` | 操作流程 |
 | `js/views.js`、`css/style.css` | 畫面 |
-| `js/ai.js` | 給 Gemini 的指令和輸出格式 |
+| `js/ai.js` | 給 Gemini 的指令和輸出格式（辨識、推薦、聊天） |
 | `js/icons.js` | 食材圖案 |
 | `js/image.js` | 照片縮小 |
 | `js/data-mock.js` | 示範資料 |

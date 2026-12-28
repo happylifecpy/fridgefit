@@ -133,6 +133,23 @@ def F0_右上角帳號(b):
         t.p.keyboard.press('Escape'); t.no('demo@example.com'); t.click('你的帳號'); t.p.get_by_role('heading', name='我的冰箱').click(); t.no('demo@example.com'); assert not t.errs
     t.click('你的帳號'); t.click('雞胸肉'); t.see('修改食材'); t.click('返回'); t.click('你的帳號'); t.click('登出'); t.see('用 Google 帳號登入'); return t
 @case
+def F7_問問冰箱(b):
+    t = T(b); t.click('問問冰箱'); t.see('想煮什麼、怎麼煮，都可以問'); t.shot('chat0'); t.click('哪些要先吃掉？'); t.see('先用青江菜吧')
+    t.p.fill('#say', '<b>沒有醬油</b>怎麼辦'); t.p.keyboard.press('Enter'); t.see('可以換！'); assert t.p.locator('.talk b').count() == 0 and t.p.locator('.talk li').count() == 4; t.shot('chat1')
+    t.click('返回'); t.see('先吃這些'); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('問問冰箱'); t.see('正在聊：蒜香雞胸炒青江菜'); t.click('怎麼看熟了沒？'); t.see('沒有粉紅色'); t.click('返回'); t.see('想看別人怎麼做'); return t
+@case
+def F7_聊天失敗與上限(b):
+    t = T(b, '&chat=error'); t.click('問問冰箱'); t.p.fill('#say', '哈囉'); t.click('送出'); t.see('這次沒有回答成功'); t.click('再試一次'); t.see('這次沒有回答成功'); t.p.fill('#say', '換一題'); t.click('送出'); t.p.wait_for_timeout(150); assert t.p.locator('.talk .mine').all_inner_texts()[0].endswith('換一題') and t.p.locator('.talk li').count() == 1
+    t = T(b, '&chat=slow&timeout=200'); t.click('問問冰箱'); t.click('哪些要先吃掉？'); t.see('等太久了'); assert not t.errs
+    t = T(b); t.click('問問冰箱')
+    for i in range(15): t.p.fill('#say', f'第{i}題'); t.click('送出'); expect(t.p.locator('.talk li')).to_have_count(2 * i + 2); expect(t.p.locator('.talk .bar')).to_have_count(0)
+    t.p.fill('#say', '再一題'); t.click('送出'); t.see('今天的 15 次提問用完了'); return t
+@case
+def F8_影片和食譜連結(b):
+    t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); a = t.p.locator('.links a'); assert a.count() == 3
+    for i, host in enumerate(['www.youtube.com', 'icook.tw', 'www.google.com']): h = a.nth(i).get_attribute('href'); assert h.startswith(f'https://{host}/') and a.nth(i).get_attribute('rel') == 'noopener noreferrer', h
+    a.first.scroll_into_view_if_needed(); t.shot('links'); return t
+@case
 def 上一頁不會壞掉(b):
     t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.p.go_back(); t.see('番茄雞胸滑蛋'); t.p.go_back(); t.see('先吃這些'); return t
 @case
@@ -143,7 +160,7 @@ def 版面_手機到電腦都不會超出(b):
     for w, h in [(320, 640), (390, 844), (768, 1024), (1280, 900)]:
         t = T(b, w=w, h=h)
         chk = lambda n: (t.p.evaluate('document.documentElement.scrollWidth') <= w) or (_ for _ in ()).throw(AssertionError(f'{n} 在 {w}px 超出'))
-        chk('首頁'); t.shot(f'home{w}')
+        chk('首頁'); t.shot(f'home{w}'); t.click('問問冰箱'); chk('聊天'); t.click('返回'); t.see('先吃這些')
         if w >= 900: t.click('20 分鐘'); t.see('蒜香雞胸'); t.shot('desktop'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.shot('desktop-recipe'); t.click('返回'); t.see('先吃這些')
         else:
             t.click('讓我煮！'); t.click('20 分鐘'); t.see('蒜香雞胸'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.click('我煮了'); chk('煮好'); t.shot(f'cooked{w}')

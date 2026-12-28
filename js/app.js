@@ -7,7 +7,7 @@ import { shrinkPhoto } from './image.js';
 const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
 const root = document.getElementById('app'), toastBox = document.getElementById('toast');
 const $ = (id) => document.getElementById(id);
-const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], chat: { msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -23,7 +23,7 @@ function render() {
   lastView = s.view;
 }
 // 「上一頁」也要能用：每次換頁都留一筆紀錄。返回時回到首頁，避免停在已經結束的步驟。
-const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe']);
+const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe', 'chat']);
 function go(view, patch = {}, { replace = false } = {}) {
   Object.assign(s, { error: '', menu: false }, patch, { view });
   try { history[replace ? 'replaceState' : 'pushState']({ view }, ''); } catch { /* 內嵌預覽可能不允許 */ }
@@ -120,6 +120,32 @@ async function recommend(minutes, more = false) {
   }
 }
 
+/* ---------- 問問冰箱 ---------- */
+async function answer() { // 最後一則是使用者的問題，還沒有回答
+  const c = s.chat, set = (p) => { if (s.chat !== c) return; Object.assign(c, p); if (s.view === 'chat') { render(); const at = root.querySelector('.talk')?.lastElementChild; at?.scrollIntoView({ block: 'nearest' }); if (c.state === 'idle') $('say')?.focus({ preventScroll: true }); } };
+  set({ state: 'loading', error: '', canRetry: false });
+  try {
+    if (navigator.onLine === false && !db.demo) return set({ state: 'idle', error: '現在沒有網路，連上後再試一次。', canRetry: true });
+    if (!(await db.bumpUsage('chat'))) return set({ state: 'idle', error: `今天的 ${CONFIG.limits.chat} 次提問用完了，明天會重新計算。` });
+    let history = c.msgs.slice(-R.CHAT_MEMORY);
+    while (history[0].role !== 'user') history = history.slice(1);
+    const text = R.cleanReply(await withTimeout(db.aiChat(R.chatContext(s.items, s.settings, c.recipe), history), limitMs('chat')));
+    if (!text) throw new Error('empty');
+    c.msgs.push({ role: 'model', text }); set({ state: 'idle' });
+  } catch (e) {
+    console.warn('chat', e.code ?? e.message);
+    if (e.code === 'quota') set({ state: 'idle', error: '今天大家的 AI 額度用完了，明天會恢復。' });
+    else set({ state: 'idle', error: e.code === 'timeout' ? '等太久了，還沒有回答。' : '這次沒有回答成功。', canRetry: true });
+  }
+}
+function ask(text) {
+  const q = text.trim().slice(0, R.CHAT_MAX);
+  if (!q || s.chat.state === 'loading') return;
+  const last = s.chat.msgs.at(-1);
+  if (last?.role === 'user') last.text = q; else s.chat.msgs.push({ role: 'user', text: q }); // 上一題沒回答成功就直接換成新的
+  s.chat.draft = ''; answer();
+}
+
 /* ---------- 編輯表單 ---------- */
 function readForm() {
   if (s.view === 'settings') s.form.avoid = $('avoid').value;
@@ -212,6 +238,15 @@ const acts = {
     await save({ del: [item.id] }); go('home');
     toast(`${item.name}移除了`, async () => { await save({ set: [item] }); if (s.view === 'home') render(); });
   }),
+  chat: () => {
+    const recipe = s.view === 'recipe' ? s.recipe : null;
+    if (s.chat.recipe?.name !== recipe?.name) s.chat = { msgs: [], state: 'idle', draft: '', error: '', recipe };
+    go('chat');
+  },
+  'back-chat': () => go(s.chat.recipe && s.recipe ? 'recipe' : 'home'),
+  idea: (el) => ask(el.textContent),
+  send: () => ask($('say').value),
+  'retry-chat': () => answer(),
   cook: () => go('cook'),
   minutes: (el) => recommend(Number(el.dataset.val)),
   more: () => recommend(s.cook.minutes, true),
@@ -234,7 +269,10 @@ document.addEventListener('click', (e) => { if (s.menu && !e.target.closest('.ac
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.menu) { s.menu = false; render(); $('me')?.focus(); } });
 root.addEventListener('error', (e) => { if (e.target.matches?.('.avatar img')) e.target.remove(); }, true); // 頭像載不到就顯示名字的第一個字
 root.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
-root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
+root.addEventListener('input', (e) => { if (e.target.id === 'say') s.chat.draft = e.target.value; });
+root.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'say' && matchMedia('(pointer:fine)').matches) { e.preventDefault(); acts.send(); }
+  if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
 root.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
 root.addEventListener('change', (e) => {
   if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; return pickPhoto(f); }

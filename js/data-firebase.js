@@ -1,7 +1,7 @@
 // 正式資料版：介面和 data-mock.js 完全相同。
 import { CONFIG } from './config.js';
 import { today, DEFAULT_SETTINGS } from './rules.js';
-import { photoPrompt, photoSchema, recipePrompt, recipeSchema } from './ai.js';
+import { photoPrompt, photoSchema, recipePrompt, recipeSchema, chatSystem } from './ai.js';
 import * as F from '../vendor/firebase.js';
 
 const app = F.initializeApp(CONFIG.firebase);
@@ -48,7 +48,7 @@ export const db = {
     if (delLog) b.delete(log(delLog));
     await b.commit();
   },
-  async getUsage() { return { photo: 0, recipe: 0, ...((await F.getDoc(usage())).data() ?? {}) }; },
+  async getUsage() { return { photo: 0, recipe: 0, chat: 0, ...((await F.getDoc(usage())).data() ?? {}) }; },
   async bumpUsage(kind) {
     const u = await this.getUsage();
     if (u[kind] >= CONFIG.limits[kind]) return false;
@@ -59,6 +59,12 @@ export const db = {
     try {
       const r = await model(photoSchema, 0.1, CONFIG.timeouts.photo).generateContent([{ inlineData: { data: base64, mimeType: 'image/jpeg' } }, { text: photoPrompt }]);
       return r.response.text();
+    } catch (e) { throw quota(e); }
+  },
+  async aiChat(ctx, history) {
+    try {
+      const m = F.getGenerativeModel(ai, { model: CONFIG.model, systemInstruction: chatSystem(ctx), generationConfig: { temperature: 0.7 } }, { timeout: CONFIG.timeouts.chat });
+      return (await m.generateContent({ contents: history.map((x) => ({ role: x.role, parts: [{ text: x.text }] })) })).response.text();
     } catch (e) { throw quota(e); }
   },
   async aiRecipes(payload) {
