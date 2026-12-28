@@ -70,6 +70,6 @@ test('蛋白質不到 30 克：不顯示並說明', () => {
 test('最多 3 道，用到快過期食材的排前面，生食有提醒', () => {
   const items = [mk('雞胸肉', 'poultry', 'fridge'), mk('豆干', 'other', 'room')];
   const r = run(items, [rec({ name: 'A', ingredients: [{ id: 'i2', amount: '1' }] }), rec({ name: 'B' }), rec({ name: 'C' }), rec({ name: 'D' })]);
-  assert.equal(r.recipes.length, 3); assert.equal(r.recipes[0].name, 'B'); assert.equal(r.recipes[0].raw, true);
+  assert.equal(r.recipes.length, 3); assert.equal(r.recipes[0].name, 'B'); assert.match(r.recipes[0].raw.join(), /粉紅色/); assert.deepEqual(r.recipes[1].raw.length <= 1, true); assert.deepEqual(R.doneness(['leafy', 'tofu']), []);
   assert.deepEqual(r.recipes[0].soon, ['雞胸肉']);
 });

@@ -121,6 +121,18 @@ export function recipeRequest(items, settings, minutes, exclude = [], t = today(
   return { ids, payload: { minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
 }
 
+// 熟度提醒固定由程式寫，不靠 AI 記得。
+export function doneness(cats) {
+  const has = (...c) => c.some((x) => cats.includes(x));
+  return [
+    has('poultry') && '雞肉和禽肉：切開最厚的地方，沒有粉紅色、流出的肉汁是清的，才算熟。',
+    has('ground', 'meat') && '豬肉和絞肉：切開中間沒有粉紅色，才算熟。',
+    has('fish') && '魚：肉變成不透明，用筷子能輕鬆剝開，才算熟。',
+    has('shrimp') && '蝦：整隻變紅、肉不透明，才算熟。',
+    has('egg') && '蛋：蛋白和蛋黃都凝固，才算熟。',
+  ].filter(Boolean);
+}
+
 // 逐道檢查 AI 給的料理，不合規則的直接不顯示。
 export function checkRecipes(raw, { ids, payload }, items, t = today()) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -150,7 +162,7 @@ export function checkRecipes(raw, { ids, payload }, items, t = today()) {
       name, minutes: Math.round(r.minutes), protein: Math.round(r.protein), kcal: Math.round(r.kcal), uses: used, seasonings,
       steps: steps.map((s) => ({ title: text(s.title, 30), text: text(s.text, 200) })),
       soon: used.filter((u) => daysLeft(byId.get(u.id), t) <= SOON_DAYS).map((u) => u.name),
-      raw: used.some((u) => CATS[byId.get(u.id).cat].raw),
+      raw: doneness(used.map((u) => byId.get(u.id).cat)),
     });
   }
   ok.sort((a, b) => b.soon.length - a.soon.length);
