@@ -122,11 +122,12 @@ export function recipeRequest(items, settings, minutes, exclude = [], t = today(
 }
 
 // 用搜尋連結，不讓 AI 給網址，避免出現不存在的假連結。
-export function searchLinks(name) {
-  const q = encodeURIComponent(name);
+// 料理名稱是 AI 取的，愛料理常常搜不到，所以改用前兩樣食材搜尋。
+export function searchLinks(name, foods = []) {
+  const main = foods.slice(0, 2), q = encodeURIComponent(main.join(' ') || name);
   return [
     { label: 'YouTube 影片', hint: '看別人怎麼煮', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} 做法`)}` },
-    { label: '愛料理食譜', hint: '台灣網友的做法', url: `https://icook.tw/search/${q}` },
+    { label: '愛料理食譜', hint: main.length ? `搜尋${main.join('、')}` : '台灣網友的做法', url: `https://icook.tw/search/${q}` },
     { label: 'Google 搜尋', hint: '更多食譜和文章', url: `https://www.google.com/search?q=${encodeURIComponent(`${name} 食譜`)}` },
   ];
 }

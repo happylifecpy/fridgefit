@@ -56,6 +56,7 @@ test('不合規則的料理會被擋掉', () => {
   assert.equal(run(items, rec({ steps: [{ title: '收尾', text: '撒上花生碎。' }] }), { ...S, avoid: '花生' }).recipes.length, 0);
 });
 test('搜尋連結：網址正確編碼，名稱裡的符號不會弄壞網址', () => {
+  assert.equal(R.searchLinks('怪菜名', ['雞胸肉', '青江菜', '蛋'])[1].url, `https://icook.tw/search/${encodeURIComponent('雞胸肉 青江菜')}`);
   const l = R.searchLinks('蒜香&雞胸 #1');
   assert.equal(l.length, 3);
   for (const x of l) { const u = new URL(x.url); assert.equal(u.protocol, 'https:'); assert.equal(u.hash, ''); assert.ok(decodeURIComponent(u.href.replace(/\+/g, ' ')).includes('蒜香&雞胸 #1')); }
