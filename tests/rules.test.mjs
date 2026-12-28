@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../js/rules.js';
+const T = '2026-12-28';
+const mk = (name, cat, loc, bought) => R.makeItem({ name, cat, loc, bought, qty: '1 份' }, T);
+const S = { equipment: ['瓦斯爐或電磁爐'], seasonings: ['油', '鹽'], avoid: '' };
+const rec = (o = {}) => ({ name: '測試料理', minutes: 15, protein: 40, kcal: 300, ingredients: [{ id: 'i1', amount: '1 片' }], seasonings: ['油'], equipment: ['瓦斯爐或電磁爐'], steps: [{ title: '中火，5 分鐘', text: '煎到金黃。' }], ...o });
+const run = (items, r, s = S, min = 20) => R.checkRecipes({ recipes: [].concat(r) }, R.recipeRequest(items, s, min, [], T), items, T);
+
+test('日期用台灣時間', () => {
+  assert.equal(R.today(new Date('2026-12-28T15:59:00Z')), '2026-12-28');
+  assert.equal(R.today(new Date('2026-12-28T16:01:00Z')), '2026-12-29');
+  assert.equal(R.addDays('2026-12-28', 5), '2027-01-02');
+  assert.equal(R.isDate('2026-02-30'), false);
+});
+test('保存天數照規格書', () => {
+  const want = { poultry: [2, 270], ground: [2, 90], meat: [3, 120], fish: [2, 60], shrimp: [3, 180], egg: [21, null], deli: [3, 30], leftover: [3, 60], leafy: [4, 30], mushroom: [5, 30], vegetable: [7, 60], root: [14, 60], fruit: [7, 60], tofu: [4, 60], dairy: [7, 30], other: [5, 30] };
+  for (const [k, [f, z]] of Object.entries(want)) assert.deepEqual([R.CATS[k].fridge, R.CATS[k].freezer], [f, z], k);
+  assert.equal(R.CATS.other.room, 180); assert.equal(R.CATS.vegetable.room, 5);
+});
+test('雞肉改放冷凍會重算；蛋不能冷凍；雞肉不能常溫', () => {
+  const c = mk('雞胸肉', 'poultry', 'fridge');
+  assert.equal(c.expires, '2026-12-30');
+  assert.equal(R.moveItem(c, 'freezer', T).expires, '2027-09-24');
+  assert.equal(R.moveItem(mk('蛋', 'egg', 'fridge'), 'freezer', T).loc, 'fridge');
+  assert.equal(mk('雞', 'poultry', 'room').loc, 'fridge');
+});
+test('過期食材換位置不會變新鮮', () => {
+  const c = mk('雞胸肉', 'poultry', 'fridge', '2026-12-20');
+  assert.equal(R.moveItem(c, 'freezer', T).expires, c.expires);
+});
+test('分層：0 到 2 天、3 到 7 天、8 天以上、過期', () => {
+  const at = (n) => ({ ...mk(`x${n}`, 'other', 'fridge'), expires: R.addDays(T, n) });
+  const g = R.groupItems([-1, 0, 2, 3, 7, 8].map(at), T);
+  assert.deepEqual([g.expired.length, g.soon.length, g.week.length, g.later.length], [1, 2, 2, 1]);
+});
+test('辨識結果：上限 30、分類不明標請確認、格式錯誤會丟錯', () => {
+  const items = Array.from({ length: 40 }, (_, i) => ({ name: `菜${i}`, quantity: 1, unit: '把', category: 'leafy', storage: 'fridge', confident: true }));
+  assert.equal(R.parsePhoto({ items }, T).length, 30);
+  const [a] = R.parsePhoto({ items: [{ name: '怪東西', category: 'zzz', confident: true }] }, T);
+  assert.equal(a.cat, 'other'); assert.equal(a.unsure, true);
+  assert.throws(() => R.parsePhoto('不是 JSON')); assert.throws(() => R.parsePhoto({}));
+});
+test('推薦不會用過期或禁忌食材', () => {
+  const items = [mk('豆腐', 'tofu', 'fridge', '2026-12-01'), mk('牛肉片', 'meat', 'fridge'), mk('雞胸肉', 'poultry', 'fridge')];
+  assert.deepEqual(R.recipeRequest(items, { ...S, avoid: '花生、牛肉' }, 20, [], T).payload.ingredients.map((i) => i.name), ['雞胸肉']);
+});
+test('不合規則的料理會被擋掉', () => {
+  const items = [mk('雞胸肉', 'poultry', 'fridge')];
+  assert.equal(run(items, rec()).recipes.length, 1);
+  const bad = {
+    超過時間: { minutes: 25 }, 沒有的食材: { ingredients: [{ id: 'i9', amount: '1' }] }, 沒勾的調味料: { seasonings: ['麻油'] },
+    沒有的廚具: { equipment: ['烤箱'] }, 超過八步: { steps: Array(9).fill({ title: 'a', text: 'b' }) }, 沒步驟: { steps: [] }, 沒蛋白質數字: { protein: 'x' },
+  };
+  for (const [k, v] of Object.entries(bad)) assert.equal(run(items, rec(v)).recipes.length, 0, k);
+  assert.equal(run(items, rec({ steps: [{ title: '收尾', text: '撒上花生碎。' }] }), { ...S, avoid: '花生' }).recipes.length, 0);
+});
+test('蛋白質不到 30 克：不顯示並說明', () => {
+  const r = run([mk('青江菜', 'leafy', 'fridge')], rec({ protein: 12 }));
+  assert.equal(r.recipes.length, 0); assert.equal(r.low, true);
+});
+test('最多 3 道，用到快過期食材的排前面，生食有提醒', () => {
+  const items = [mk('雞胸肉', 'poultry', 'fridge'), mk('豆干', 'other', 'room')];
+  const r = run(items, [rec({ name: 'A', ingredients: [{ id: 'i2', amount: '1' }] }), rec({ name: 'B' }), rec({ name: 'C' }), rec({ name: 'D' })]);
+  assert.equal(r.recipes.length, 3); assert.equal(r.recipes[0].name, 'B'); assert.equal(r.recipes[0].raw, true);
+  assert.deepEqual(r.recipes[0].soon, ['雞胸肉']);
+});

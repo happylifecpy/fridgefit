@@ -1,0 +1,149 @@
+// 業務規則：不碰畫面、不碰網路，方便單獨測試。
+export const SOON_DAYS = 2;
+export const MIN_PROTEIN = 30;
+export const MAX_PHOTO_ITEMS = 30;
+export const LOCS = { fridge: '冷藏', freezer: '冷凍', room: '常溫' };
+export const EQUIPMENT = ['瓦斯爐或電磁爐', '電鍋', '氣炸鍋', '烤箱', '微波爐'];
+export const SEASONINGS = ['油', '鹽', '醬油', '胡椒', '蒜頭', '米酒', '辣椒', '麻油', '咖哩粉'];
+export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '' };
+
+// null = 不能放在那裡
+export const CATS = {
+  poultry:   { label: '生雞肉、禽肉',     fridge: 2,  freezer: 270,  room: null, icon: 'chicken', raw: true },
+  ground:    { label: '絞肉',             fridge: 2,  freezer: 90,   room: null, icon: 'meat', raw: true },
+  meat:      { label: '牛、豬、羊肉',     fridge: 3,  freezer: 120,  room: null, icon: 'meat', raw: true },
+  fish:      { label: '魚',               fridge: 2,  freezer: 60,   room: null, icon: 'salmon', raw: true },
+  shrimp:    { label: '蝦',               fridge: 3,  freezer: 180,  room: null, icon: 'shrimp', raw: true },
+  egg:       { label: '帶殼生蛋',         fridge: 21, freezer: null, room: null, icon: 'egg', raw: true },
+  deli:      { label: '火腿、即食肉',     fridge: 3,  freezer: 30,   room: null, icon: 'ham' },
+  leftover:  { label: '熟食、剩菜',       fridge: 3,  freezer: 60,   room: null, icon: 'bowl' },
+  leafy:     { label: '葉菜',             fridge: 4,  freezer: 30,   room: 4,    icon: 'bokchoy' },
+  mushroom:  { label: '菇類',             fridge: 5,  freezer: 30,   room: 5,    icon: 'mushroom' },
+  vegetable: { label: '其他蔬菜',         fridge: 7,  freezer: 60,   room: 5,    icon: 'pepper' },
+  root:      { label: '根莖類',           fridge: 14, freezer: 60,   room: 5,    icon: 'carrot' },
+  fruit:     { label: '水果',             fridge: 7,  freezer: 60,   room: 5,    icon: 'apple' },
+  tofu:      { label: '豆腐',             fridge: 4,  freezer: 60,   room: null, icon: 'tofu' },
+  dairy:     { label: '鮮奶、優格',       fridge: 7,  freezer: 30,   room: null, icon: 'milk' },
+  other:     { label: '其他（米、麵、罐頭）', fridge: 5, freezer: 30, room: 180,  icon: 'jar' },
+};
+
+/* ---------- 日期（一律用台灣時間） ---------- */
+export function today(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+const toUTC = (d) => { const [y, m, dd] = d.split('-').map(Number); return Date.UTC(y, m - 1, dd); };
+export const addDays = (d, n) => new Date(toUTC(d) + n * 864e5).toISOString().slice(0, 10);
+export const diffDays = (a, b) => Math.round((toUTC(a) - toUTC(b)) / 864e5);
+export function isDate(s) {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(toUTC(s)) && new Date(toUTC(s)).toISOString().slice(0, 10) === s;
+}
+export function shortDate(d, base = today()) {
+  const [y, m, dd] = d.split('-').map(Number);
+  const by = Number(base.slice(0, 4));
+  return `${y === by ? '' : y === by + 1 && diffDays(d, base) > 60 ? '明年 ' : ''}${m}/${dd}`;
+}
+
+/* ---------- 保存天數 ---------- */
+export const canStore = (cat, loc) => CATS[cat]?.[loc] != null;
+export function bestLoc(cat, loc) {
+  return canStore(cat, loc) ? loc : ['fridge', 'freezer', 'room'].find((l) => canStore(cat, l));
+}
+export const estimate = (cat, loc, from) => addDays(from, CATS[cat][loc]);
+export const daysLeft = (item, t = today()) => diffDays(item.expires, t);
+
+// 改變存放位置：已經過期的不會因為換位置就「變新鮮」
+export function moveItem(item, loc, t = today()) {
+  if (!canStore(item.cat, loc)) return { ...item };
+  if (loc === item.loc) return { ...item };
+  if (daysLeft(item, t) < 0) return { ...item, loc };
+  return { ...item, loc, expires: estimate(item.cat, loc, t) };
+}
+
+export function groupItems(items, t = today()) {
+  const g = { expired: [], soon: [], week: [], later: [] };
+  const sorted = [...items].sort((a, b) => a.expires.localeCompare(b.expires) || a.name.localeCompare(b.name, 'zh-Hant'));
+  for (const i of sorted) {
+    const d = daysLeft(i, t);
+    g[d < 0 ? 'expired' : d <= SOON_DAYS ? 'soon' : d <= 7 ? 'week' : 'later'].push(i);
+  }
+  return g;
+}
+export const daysText = (d) => (d < 0 ? `過 ${-d} 天` : d === 0 ? '今天到期' : `剩 ${d} 天`);
+
+/* ---------- 食材資料 ---------- */
+const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+export const newId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+export function makeItem({ name, qty, cat, loc, expires, bought }, t = today()) {
+  const c = CATS[cat] ? cat : 'other';
+  const l = bestLoc(c, loc);
+  const b = isDate(bought) ? bought : t;
+  return { id: newId(), name: text(name, 40), qty: text(qty, 20), cat: c, loc: l, bought: b, expires: isDate(expires) ? expires : estimate(c, l, b), partial: false };
+}
+
+// AI 辨識結果 -> 確認清單。格式不對就丟錯，讓畫面顯示重試。
+export function parsePhoto(raw, t = today()) {
+  const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (!data || !Array.isArray(data.items)) throw new Error('bad-format');
+  return data.items.filter((x) => x && text(x.name, 40)).slice(0, MAX_PHOTO_ITEMS).map((x) => {
+    const n = Number(x.quantity);
+    const qty = n > 0 ? `${n} ${text(x.unit, 8)}`.trim() : '';
+    return { ...makeItem({ name: x.name, qty, cat: x.category, loc: x.storage }, t), unsure: x.confident !== true || !CATS[x.category] };
+  });
+}
+
+/* ---------- 推薦料理 ---------- */
+export const splitAvoid = (s) => String(s ?? '').split(/[、，,;；\s]+/).map((x) => x.trim()).filter(Boolean);
+export const hitsAvoid = (str, avoid) => avoid.some((a) => String(str).toLowerCase().includes(a.toLowerCase()));
+
+export function usableItems(items, settings, t = today()) {
+  const avoid = splitAvoid(settings.avoid);
+  return items.filter((i) => daysLeft(i, t) >= 0 && !hitsAvoid(i.name, avoid));
+}
+
+export function recipeRequest(items, settings, minutes, exclude = [], t = today()) {
+  const list = usableItems(items, settings, t).sort((a, b) => a.expires.localeCompare(b.expires));
+  const ids = new Map();
+  const ingredients = list.map((i, n) => {
+    ids.set(`i${n + 1}`, i.id);
+    return { id: `i${n + 1}`, name: i.name, amount: i.partial ? `${i.qty || ''}（剩一些）` : i.qty, category: CATS[i.cat].label, storage: LOCS[i.loc], daysLeft: daysLeft(i, t) };
+  });
+  return { ids, payload: { minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
+}
+
+// 逐道檢查 AI 給的料理，不合規則的直接不顯示。
+export function checkRecipes(raw, { ids, payload }, items, t = today()) {
+  const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (!data || !Array.isArray(data.recipes)) throw new Error('bad-format');
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const ok = [], seen = new Set();
+  let low = 0, rejected = 0;
+  for (const r of data.recipes) {
+    const uses = Array.isArray(r?.ingredients) ? r.ingredients : [];
+    const steps = Array.isArray(r?.steps) ? r.steps : [];
+    const name = text(r?.name, 30);
+    const seasonings = Array.isArray(r?.seasonings) ? r.seasonings.map(String) : [];
+    const equipment = Array.isArray(r?.equipment) ? r.equipment.map(String) : [];
+    const good = name && !seen.has(name)
+      && Number(r.minutes) > 0 && Number(r.minutes) <= payload.minutes
+      && Number(r.protein) > 0 && Number(r.kcal) > 0
+      && uses.length > 0 && uses.every((u) => u && ids.has(u.id) && byId.has(ids.get(u.id)))
+      && steps.length > 0 && steps.length <= 8 && steps.every((s) => s && text(s.text, 200))
+      && seasonings.every((s) => payload.seasonings.includes(s))
+      && equipment.every((e) => payload.equipment.includes(e))
+      && !hitsAvoid([name, ...steps.map((s) => `${s.title} ${s.text}`), ...uses.map((u) => byId.get(ids.get(u.id))?.name)].join(' '), payload.avoid);
+    if (!good) { rejected++; continue; }
+    if (Number(r.protein) < MIN_PROTEIN) { low++; continue; }
+    seen.add(name);
+    const used = [...new Map(uses.map((u) => { const i = byId.get(ids.get(u.id)); return [i.id, { id: i.id, name: i.name, amount: text(u.amount, 20) }]; })).values()];
+    ok.push({
+      name, minutes: Math.round(r.minutes), protein: Math.round(r.protein), kcal: Math.round(r.kcal), uses: used, seasonings,
+      steps: steps.map((s) => ({ title: text(s.title, 30), text: text(s.text, 200) })),
+      soon: used.filter((u) => daysLeft(byId.get(u.id), t) <= SOON_DAYS).map((u) => u.name),
+      raw: used.some((u) => CATS[byId.get(u.id).cat].raw),
+    });
+  }
+  ok.sort((a, b) => b.soon.length - a.soon.length);
+  const suggestion = text(data.suggestion, 60);
+  return { recipes: ok.slice(0, 3), low: ok.length === 0 && (low > 0 || data.recipes.length === 0), rejected, suggestion };
+}

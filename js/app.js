@@ -1,0 +1,246 @@
+import { CONFIG } from './config.js';
+import * as R from './rules.js';
+import * as V from './views.js';
+import { installIcons } from './icons.js';
+import { shrinkPhoto } from './image.js';
+
+const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
+const root = document.getElementById('app'), toastBox = document.getElementById('toast');
+const $ = (id) => document.getElementById(id);
+const fresh = () => ({ view: 'login', demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+let s = fresh(), job = 0, busy = false;
+const params = new URLSearchParams(db.demo ? location.search : '');
+const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
+
+/* ---------- 畫面切換 ---------- */
+let lastView = '';
+function render() {
+  const keep = lastView === s.view && document.activeElement?.id && root.contains(document.activeElement) ? document.activeElement.id : '';
+  root.innerHTML = V[s.view](s);
+  if (lastView !== s.view) { scrollTo(0, 0); root.querySelector('h1')?.focus({ preventScroll: true }); } else if (keep) $(keep)?.focus();
+  if (lastView !== s.view && !toastBox.querySelector('button')) toastBox.innerHTML = '';
+  toastBox.style.bottom = `${(root.querySelector('.foot')?.offsetHeight || 20) + 12}px`; // 不要蓋住下方按鈕
+  lastView = s.view;
+}
+// 「上一頁」也要能用：每次換頁都留一筆紀錄。返回時回到首頁，避免停在已經結束的步驟。
+const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe']);
+function go(view, patch = {}, { replace = false } = {}) {
+  Object.assign(s, { error: '' }, patch, { view });
+  try { history[replace ? 'replaceState' : 'pushState']({ view }, ''); } catch { /* 內嵌預覽可能不允許 */ }
+  render();
+}
+addEventListener('popstate', (e) => {
+  if (!s.settings) return render();
+  job++; // 取消進行中的辨識
+  let v = e.state?.view;
+  if (!SAFE.has(v) || (v === 'recipe' && !s.recipe) || (v === 'confirm' && !s.draft.length)) v = 'home';
+  if (s.cook.state === 'loading') s.cook = { ...s.cook, state: 'idle', minutes: 0 };
+  if (v === 'settings') s.form = structuredClone(s.settings);
+  Object.assign(s, { view: v, error: '' }); render();
+});
+
+let toastTimer;
+function toast(text, undo) {
+  clearTimeout(toastTimer);
+  toastBox.innerHTML = `<div><span>${V.esc(text)}</span>${undo ? '<button type="button">復原</button>' : ''}</div>`;
+  const close = () => { toastBox.innerHTML = ''; };
+  toastBox.querySelector('button')?.addEventListener('click', async () => { clearTimeout(toastTimer); close(); await guard(undo); });
+  toastTimer = setTimeout(close, 5000);
+}
+const netText = () => (navigator.onLine === false ? '現在沒有網路。連上網路後再試一次。' : '沒有存成功。請再試一次。');
+async function guard(fn) {
+  if (busy) return; busy = true;
+  try { await fn(); } catch (e) { console.error(e); s.error = netText(); if (['home', 'cook', 'recipe'].includes(s.view)) toast(s.error); render(); } finally { busy = false; }
+}
+// 食材變了，之前推薦的料理就不準了
+const resetCook = () => { s.cook = { state: 'idle', minutes: 0, recipes: null, seen: [] }; s.recipe = null; };
+async function save({ set = [], del = [], log = null, delLog = null }) {
+  await db.commit({ set, del, log, delLog });
+  const m = new Map(s.items.map((i) => [i.id, i]));
+  set.forEach((i) => m.set(i.id, i)); del.forEach((id) => m.delete(id));
+  s.items = [...m.values()]; resetCook();
+}
+
+/* ---------- AI ---------- */
+const withTimeout = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms); })]).finally(() => clearTimeout(t)); };
+
+async function scan() {
+  const my = ++job;
+  const fail = (title, text, retry, left = null) => { if (my === job) go('scanError', { fail: { title, text, retry, left } }, { replace: true }); };
+  let left = null;
+  try {
+    if (navigator.onLine === false && !db.demo) return fail('現在沒有網路', '辨識食材需要網路。照片還在，連上網路後可以再試一次。', true);
+    if (!(await db.bumpUsage('photo'))) return fail('今天的辨識次數用完了', `每人每天可以辨識 ${CONFIG.limits.photo} 次，明天會重新計算。今天可以先手動新增。`, false);
+    left = CONFIG.limits.photo - (await db.getUsage()).photo;
+    const raw = await withTimeout(db.aiPhoto(s.photo), limitMs('photo'));
+    if (my !== job) return;
+    const draft = R.parsePhoto(raw);
+    if (!draft.length) return fail('照片裡沒有看到食材', '換個角度，或靠近一點再拍一張。也可以手動新增。', false, left);
+    s.photo = null;
+    // 原本手動輸入的內容要留著
+    go('confirm', { draft: [...s.draft, ...draft], draftFromPhoto: true }, { replace: true });
+  } catch (e) {
+    console.warn('scan', e.code ?? e.message);
+    if (e.code === 'quota') fail('今天大家的 AI 額度用完了', '這是所有人共用的免費額度，明天會恢復。今天可以先手動新增。', false);
+    else if (e.code === 'timeout') fail(`等了 ${CONFIG.timeouts.photo / 1000} 秒，還沒辨識完成`, '照片還在，可以再試一次。趕時間的話，先手動新增也行。', true, left);
+    else fail('這次沒有辨識成功', '照片還在，可以再試一次，或先手動新增。', true, left);
+  }
+}
+async function pickPhoto(file) {
+  if (!file) return;
+  const my = ++job;
+  go('scanning');
+  try { const { base64 } = await shrinkPhoto(file); if (my !== job) return; s.photo = base64; }
+  catch { if (my === job) go('add', { error: '這張照片打不開。請換一張，或直接用「拍照」。' }, { replace: true }); return; }
+  scan();
+}
+
+async function recommend(minutes, more = false) {
+  const my = ++job;
+  const seen = more ? [...s.cook.seen, ...(s.cook.recipes ?? []).map((r) => r.name)].slice(-12) : [];
+  const set = (c) => { if (my !== job) return; s.cook = { minutes, seen, recipes: null, ...c }; if (s.view === 'cook' || s.view === 'home') render(); };
+  const fail = (title, text, label = '', act = '') => set({ state: 'error', fail: { title, text, label, act } });
+  const req = R.recipeRequest(s.items, s.settings, minutes, seen);
+  if (!req.payload.ingredients.length) return fail('沒有可以用的食材', '冰箱裡的食材都過了估計期限，或在你不吃的清單裡。加入新的食材就能推薦。', '加入食材', 'add');
+  set({ state: 'loading' });
+  try {
+    if (navigator.onLine === false && !db.demo) return fail('現在沒有網路', '推薦料理需要網路。冰箱清單還是可以看。', '再試一次', 'retry-cook');
+    if (!(await db.bumpUsage('recipe'))) return fail('今天的推薦次數用完了', `每人每天可以推薦 ${CONFIG.limits.recipe} 次，明天會重新計算。冰箱清單還是可以照常查看和修改。`, '回到我的冰箱', 'home');
+    const raw = await withTimeout(db.aiRecipes(req.payload), limitMs('recipe'));
+    const out = R.checkRecipes(raw, req, s.items);
+    if (out.recipes.length) return set({ state: 'ok', recipes: out.recipes });
+    if (out.low && more) return fail('想不到更多道了', '用現有食材能煮的都推薦過了。換一個時間，或加入新的食材再試。', '重新推薦', 'retry-cook');
+    if (out.low) return fail(`現有食材湊不到 ${R.MIN_PROTEIN} 克蛋白質`, `在 ${minutes} 分鐘內，用現有的食材和廚具煮不出來。${out.suggestion && !R.hitsAvoid(out.suggestion, R.splitAvoid(s.settings.avoid)) ? `可以加一樣試試，例如${out.suggestion}。` : '可以換長一點的時間，或加入肉、魚、蛋、豆腐。'}`, '加入食材', 'add');
+    fail('這次的料理不太適合', 'AI 想的料理用到你沒有的東西，或超過時間，所以沒有顯示。再試一次通常就好。', '再試一次', 'retry-cook');
+  } catch (e) {
+    console.warn('recipe', e.code ?? e.message);
+    if (e.code === 'quota') fail('今天大家的 AI 額度用完了', '這是所有人共用的免費額度，明天會恢復。冰箱清單還是可以照常使用。', '回到我的冰箱', 'home');
+    else if (e.code === 'timeout') fail(`等了 ${CONFIG.timeouts.recipe / 1000} 秒，還沒想好`, '可能是現在比較多人用。再試一次看看。', '再試一次', 'retry-cook');
+    else fail('這次沒有推薦成功', '冰箱清單沒有受影響。再試一次看看。', '再試一次', 'retry-cook');
+  }
+}
+
+/* ---------- 編輯表單 ---------- */
+function readForm() {
+  if (s.view === 'settings') s.form.avoid = $('avoid').value;
+  if (s.view === 'edit') Object.assign(s.form, { name: $('name').value, qty: $('qty').value, expires: $('expires').value });
+}
+function openEdit(item, isDraft, isNew = false) { go('edit', { form: { ...item, isDraft, isNew, msg: '' } }); }
+function relocate(next) {
+  const f = s.form, old = f.expires, wasOld = R.isDate(old) && R.daysLeft(f) < 0;
+  Object.assign(f, next);
+  if (wasOld) f.msg = '這樣食材已過估計期限，換位置或分類不會讓它變新鮮，所以日期沒有改。';
+  else if (R.isDate(f.expires) && f.expires !== old) f.msg = `日期已${R.isDate(old) ? `從 ${R.shortDate(old)} ` : ''}改成 ${R.shortDate(f.expires)}。${f.loc === 'freezer' ? '冷凍天數主要看口感。' : '包裝上有日期的話，請改成包裝日期。'}`;
+  render();
+}
+
+const login = (which) => guard(async () => {
+  s.error = '';
+  try { await db.signIn(which); } catch (e) {
+    if (/popup-closed|cancelled-popup/.test(e.code ?? '')) return;
+    console.error(e); s.error = '登入沒有成功。如果有視窗被擋下來，請允許彈出視窗再試一次。'; render();
+  }
+});
+const acts = {
+  signin: () => login('full'),
+  'signin-empty': () => login('empty'),
+  signout: () => guard(() => db.signOut()),
+  reload: () => location.reload(),
+  join: () => guard(async () => {
+    const code = $('code').value.trim(); s.code = code;
+    if (!code) { s.error = '請輸入邀請碼。'; return render(); }
+    if (!(await db.join(code))) { s.error = '邀請碼不正確。請向給你網址的朋友確認。'; render(); return $('code').focus(); }
+    s.code = ''; await enter();
+  }),
+  home: () => go('home'),
+  settings: () => go('settings', { form: structuredClone(s.settings) }),
+  toggle: (el) => {
+    readForm(); const { key, val } = el.dataset, a = s.form[key];
+    s.form[key] = a.includes(val) ? a.filter((x) => x !== val) : [...a, val]; s.error = ''; render();
+    [...root.querySelectorAll('.chip')].find((c) => c.dataset.val === val && c.dataset.key === key)?.focus();
+  },
+  'save-settings': () => guard(async () => {
+    readForm();
+    if (!s.form.equipment.length) { s.error = '至少選一種廚具，才能推薦你做得出來的料理。'; render(); return root.querySelector('.err').scrollIntoView({ block: 'center' }); }
+    const { equipment, seasonings, avoid } = s.form;
+    await db.saveSettings({ equipment, seasonings, avoid }); s.settings = { equipment, seasonings, avoid }; resetCook();
+    go('home'); toast('設定儲存好了');
+  }),
+  add: () => { job++; if (s.cook.state === 'loading') resetCook(); go('add'); },
+  camera: () => $('cam').click(),
+  album: () => $('alb').click(),
+  manual: () => { job++; if (s.draft.length) go('confirm'); else { s.draftFromPhoto = false; acts['new-draft'](); } },
+  'cancel-scan': () => { job++; go('add', {}, { replace: true }); },
+  'retry-scan': () => { go('scanning', {}, { replace: true }); scan(); },
+  'new-draft': () => openEdit({ ...R.makeItem({ name: '', qty: '', cat: 'vegetable', loc: 'fridge' }) }, true, true),
+  'edit-draft': (el) => openEdit(s.draft.find((i) => i.id === el.dataset.id), true),
+  'drop-draft': (el) => {
+    const at = s.draft.findIndex((i) => i.id === el.dataset.id), [gone] = s.draft.splice(at, 1);
+    render(); toast(`${gone.name}刪除了`, async () => { s.draft.splice(at, 0, gone); if (s.view === 'confirm') render(); });
+  },
+  'commit-draft': () => guard(async () => {
+    const set = s.draft.map(({ unsure, ...i }) => i);
+    await save({ set }); s.draft = []; go('home'); toast(`加入了 ${set.length} 樣食材`);
+  }),
+  edit: (el) => openEdit(s.items.find((i) => i.id === el.dataset.id), false),
+  'back-edit': () => { if (s.form.isDraft) go(s.draft.length ? 'confirm' : 'add'); else go('home'); },
+  loc: (el) => { readForm(); relocate(R.moveItem(s.form, el.dataset.val)); },
+  'save-edit': () => guard(async () => {
+    readForm(); const f = s.form, name = f.name.trim();
+    if (!name) { s.error = '請輸入食材名稱。'; render(); return $('name').focus(); }
+    if (!R.isDate(f.expires)) { s.error = '請選一個日期。'; render(); return $('expires').focus(); }
+    const { isDraft, isNew, msg, unsure, ...rest } = f, item = { ...rest, name, qty: f.qty.trim() };
+    if (isDraft) { if (isNew) s.draft.push(item); else s.draft = s.draft.map((i) => (i.id === item.id ? item : i)); return go('confirm'); }
+    await save({ set: [item] }); go('home'); toast('修改好了');
+  }),
+  remove: (el) => guard(async () => {
+    const item = s.items.find((i) => i.id === el.dataset.id);
+    await save({ del: [item.id] }); go('home');
+    toast(`${item.name}移除了`, async () => { await save({ set: [item] }); if (s.view === 'home') render(); });
+  }),
+  cook: () => go('cook'),
+  minutes: (el) => recommend(Number(el.dataset.val)),
+  more: () => recommend(s.cook.minutes, true),
+  'retry-cook': () => recommend(s.cook.minutes),
+  recipe: (el) => go('recipe', { recipe: s.cook.recipes[Number(el.dataset.n)] }),
+  'back-cook': () => go(matchMedia('(min-width:900px)').matches ? 'home' : 'cook'),
+  'back-recipe': () => go('recipe'),
+  cooked: () => go('cooked', { used: s.recipe.uses.filter((u) => s.items.some((i) => i.id === u.id)).map((u) => ({ id: u.id, done: true })) }),
+  used: (el) => { s.used.find((u) => u.id === el.dataset.id).done = el.dataset.val === 'done'; render(); [...root.querySelectorAll('.opt')].find((b) => b.dataset.id === el.dataset.id && b.dataset.val === el.dataset.val)?.focus(); },
+  'commit-cook': () => guard(async () => {
+    const pick = (done) => s.used.filter((u) => u.done === done).map((u) => s.items.find((i) => i.id === u.id));
+    const gone = pick(true), left = pick(false), r = s.recipe;
+    const log = { id: R.newId(), date: R.today(), at: Date.now(), name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name) };
+    await save({ del: gone.map((i) => i.id), set: left.map((i) => ({ ...i, partial: true })), log });
+    go('home');
+    toast('冰箱更新好了', async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
+  }),
+};
+root.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
+root.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
+root.addEventListener('change', (e) => {
+  if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; return pickPhoto(f); }
+  if (e.target.id === 'cat') {
+    readForm(); const f = s.form, cat = e.target.value, loc = R.bestLoc(cat, f.loc);
+    relocate(R.isDate(f.expires) && R.daysLeft(f) < 0 ? { cat, loc } : { cat, loc, expires: R.estimate(cat, loc, f.isNew || loc !== 'fridge' ? R.today() : f.bought) });
+  }
+});
+// 放著過夜再打開，天數要更新
+let day = R.today();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== R.today()) { day = R.today(); if (s.view === 'home') { resetCook(); render(); } } });
+
+/* ---------- 啟動 ---------- */
+async function enter() {
+  s.settings = await db.getSettings();
+  s.items = await db.getItems();
+  if (s.settings) go('home', {}, { replace: true });
+  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS) }, { replace: true });
+}
+installIcons();
+db.onUser(async (user) => {
+  job++; s = fresh(); lastView = '';
+  if (!user) return go('login', {}, { replace: true });
+  try { if (await db.isMember()) await enter(); else go('invite', {}, { replace: true }); }
+  catch (e) { console.error(e); go('fatal', { error: navigator.onLine === false ? '現在沒有網路。連上網路後再重新整理。' : '連線出了問題。請稍後重新整理。' }, { replace: true }); }
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !db.demo) navigator.serviceWorker.register('./sw.js').catch(() => {});

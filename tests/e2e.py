@@ -1,0 +1,147 @@
+"""模擬真人操作的測試（示範資料版）。執行：python tests/e2e.py"""
+import http.server, threading, functools, os, sys, struct, zlib, tempfile
+from playwright.sync_api import sync_playwright, expect
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, directory=ROOT))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = f'http://127.0.0.1:{srv.server_port}/index.html'
+def png(w, h):
+    raw = b''.join(b'\0' + b'\xc8\x64\x32' * w for _ in range(h))
+    c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    f = tempfile.NamedTemporaryFile(suffix='.png', delete=False)
+    f.write(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(raw)) + c(b'IEND', b'')); f.close(); return f.name
+PHOTO = png(3000, 2000)
+SHOTS = os.environ.get('SHOTS')
+results = []
+class T:
+    def __init__(s, b, q='', w=390, h=844, which='用 Google 帳號登入', setup=True):
+        s.ctx = b.new_context(viewport={'width': w, 'height': h}, timezone_id='Asia/Taipei', locale='zh-TW')
+        s.ctx.route('**/*', lambda r: r.continue_() if '127.0.0.1' in r.request.url else r.abort())
+        s.p = s.ctx.new_page(); s.errs = []
+        s.p.on('pageerror', lambda e: s.errs.append(str(e)))
+        s.p.set_default_timeout(5000); s.q = '?demo=1&delay=30' + q
+        s.p.goto(URL + s.q)
+        if setup:
+            s.click(which); s.p.fill('#code', 'DEMO-2026'); s.click('進入 FridgeFit')
+            s.click('瓦斯爐或電磁爐'); s.click('儲存設定'); s.see('我的冰箱')
+    def click(s, name, n=0, exact=False): s.p.get_by_role('button', name=name, exact=exact).nth(n).click()
+    def see(s, t): expect(s.p.get_by_text(t).first).to_be_visible()
+    def no(s, t): expect(s.p.get_by_text(t)).to_have_count(0)
+    def shot(s, n):
+        if SHOTS: s.p.wait_for_timeout(60); s.p.screenshot(path=f'{SHOTS}/{n}.png')
+    def upload(s, i='#alb'): s.p.set_input_files(i, PHOTO)
+    def names(s): return s.p.locator('.unit .tag').all_inner_texts()
+def case(fn): cases.append(fn); return fn
+cases = []
+
+@case
+def F0_登入與邀請碼(b):
+    t = T(b, setup=False); t.see('FridgeFit'); t.shot('login')
+    t.click('用 Google 帳號登入'); t.p.fill('#code', 'WRONG'); t.click('進入 FridgeFit'); t.see('邀請碼不正確'); t.shot('invite')
+    t.p.fill('#code', 'DEMO-2026'); t.p.keyboard.press('Enter'); t.see('你的廚房')
+    t.click('儲存設定'); t.see('至少選一種廚具')
+    t.click('瓦斯爐或電磁爐'); t.shot('settings'); t.click('儲存設定'); t.see('先吃這些')
+    t.p.reload(); t.see('先吃這些')
+    t.click('個人設定'); t.click('登出'); t.see('用 Google 帳號登入'); t.click('用 Google 帳號登入'); t.see('先吃這些'); return t
+@case
+def F1_拍照加入食材(b):
+    t = T(b, which='從空冰箱開始'); t.see('冰箱還是空的'); t.shot('empty')
+    t.click('拍照加入食材'); t.shot('add'); t.upload(); t.see('看到 5 樣食材'); t.see('請確認')
+    t.p.reload(); t.see('冰箱還是空的')  # 沒按加入就不會存
+    t.click('拍照加入食材'); t.upload('#cam'); t.see('看到 5 樣食材'); t.shot('confirm')
+    t.click('刪除鮮奶'); t.see('看到 4 樣食材'); t.click('復原'); t.see('看到 5 樣食材')
+    t.p.locator('.cell .main').first.click(); t.p.fill('#name', '雞里肌'); t.click('冷凍', exact=True); t.see('冷凍天數主要看口感'); t.shot('edit'); t.click('儲存')
+    t.click('再加一樣'); t.p.fill('#name', '菠菜'); t.p.select_option('#cat', 'leafy'); t.click('儲存'); t.see('看到 6 樣食材')
+    t.click('加入冰箱'); t.see('加入了 6 樣食材'); n = ' '.join(t.names()); assert '雞里肌' in n and '菠菜' in n, n
+    t.p.reload(); t.see('雞里肌'); return t
+@case
+def F1_辨識失敗時內容不會消失(b):
+    t = T(b, '&photo=error', which='從空冰箱開始'); t.click('拍照加入食材'); t.click('不拍照，手動新增'); t.p.fill('#name', '豆漿'); t.click('儲存'); t.see('豆漿')
+    t.click('返回'); t.upload(); t.see('這次沒有辨識成功'); t.see('今天還可以辨識 9 次'); t.click('再試一次'); t.see('今天還可以辨識 8 次')
+    t.click('手動新增'); t.see('豆漿'); return t
+@case
+def F1_辨識逾時_空白_格式錯誤_額度(b):
+    for q, say in [('&photo=slow&timeout=200', '還沒辨識完成'), ('&photo=empty', '照片裡沒有看到食材'), ('&photo=bad', '這次沒有辨識成功'), ('&photo=quota', '今天大家的 AI 額度用完了')]:
+        t = T(b, q); t.click('加入食材'); t.upload(); t.see(say)
+        if 'slow' in q: t.shot('timeout')
+        assert not t.errs
+    f = tempfile.NamedTemporaryFile(suffix='.png', delete=False); f.write(b'not an image'); f.close()
+    t = T(b); t.click('加入食材'); t.p.set_input_files('#alb', f.name); t.see('這張照片打不開'); return t
+@case
+def F1_取消辨識後不會跳回來(b):
+    t = T(b, '&delay=500'); t.p.goto(URL + '?demo=1&delay=500'); t.click('加入食材'); t.upload(); t.see('正在看有哪些食材'); t.shot('scanning'); t.click('取消'); t.see('把食材攤開'); t.p.wait_for_timeout(900); t.see('把食材攤開'); return t
+@case
+def F1_照片會縮小(b):
+    t = T(b)
+    r = t.p.evaluate('''async()=>{const {shrinkPhoto}=await import('./js/image.js');const c=document.createElement('canvas');c.width=4000;c.height=3000;const x=c.getContext('2d');const d=x.createImageData(4000,3000);for(let i=0;i<d.data.length;i+=65536)crypto.getRandomValues(d.data.subarray(i,Math.min(i+65536,d.data.length)));for(let i=3;i<d.data.length;i+=4)d.data[i]=255;x.putImageData(d,0,0);const b=await new Promise(r=>c.toBlob(r,'image/png'));const o=await shrinkPhoto(b);return [o.width,o.height,o.bytes]}''')
+    assert max(r[:2]) <= 1600 and r[2] <= 1048576, r; return t
+@case
+def F2_冰箱排序_修改_刪除復原(b):
+    t = T(b); n = t.names(); order = [next(k for k in ['青江菜','雞胸肉','花椰菜','鴻喜菇','番茄','鮮奶','紅蘿蔔','雞蛋','鮭魚'] if k in x) for x in n]
+    assert order == ['青江菜','雞胸肉','花椰菜','鴻喜菇','番茄','鮮奶','紅蘿蔔','雞蛋','鮭魚'] or set(order[4:6]) == {'番茄','鮮奶'}, order
+    t.shot('home'); t.click('雞胸肉'); expect(t.p.get_by_role('button', name='常溫', exact=True)).to_be_disabled()
+    t.click('冷凍', exact=True); t.click('儲存'); t.see('修改好了'); assert any('冷凍雞胸肉' in x and '剩 270 天' in x for x in t.names()), t.names()
+    t.click('花椰菜'); t.click('從冰箱刪除'); t.see('花椰菜移除了'); assert not any('花椰菜' in x for x in t.names()); t.click('復原'); t.p.wait_for_timeout(100); assert any('花椰菜' in x for x in t.names())
+    t.click('花椰菜'); t.p.fill('#name', ''); t.click('儲存'); t.see('請輸入食材名稱'); t.p.fill('#name', 'x'); t.p.fill('#expires', ''); t.click('儲存'); t.see('請選一個日期'); return t
+@case
+def F2_復原只有五秒(b):
+    t = T(b); t.click('移除嫩豆腐'); t.see('嫩豆腐移除了'); t.p.wait_for_timeout(4300); assert t.p.get_by_role('button', name='復原').count() == 1; t.p.wait_for_timeout(1100); assert t.p.get_by_role('button', name='復原').count() == 0; return t
+@case
+def F3_過期提醒(b):
+    t = T(b); t.see('嫩豆腐已過估計期限 1 天'); assert t.p.locator('.soon .unit').count() == 2
+    t.click('嫩豆腐已過'); t.click('冷凍', exact=True); t.see('不會讓它變新鮮'); t.click('儲存'); t.see('嫩豆腐已過估計期限 1 天')
+    t.click('移除嫩豆腐'); t.see('嫩豆腐移除了'); t.p.reload(); t.see('先吃這些'); t.no('已過估計期限'); return t
+@case
+def F4_推薦料理(b):
+    t = T(b); t.click('讓我煮！'); t.see('想花幾分鐘？'); t.click('20 分鐘'); t.see('蒜香雞胸炒青江菜'); assert t.p.locator('.recipe').count() == 3; t.see('先用掉'); t.shot('cook')
+    txt = t.p.locator('.cook').inner_text(); assert '嫩豆腐' not in txt and '約 42 克' in txt and '大卡' in txt
+    t.click('換一批'); t.p.wait_for_timeout(300); assert '蒜香雞胸炒青江菜' not in t.p.locator('.cook').inner_text(); t.shot('nomore')
+    t.click('10 分鐘'); t.see('五顆蛋番茄烘蛋'); t.no('微波蒸蛋雞胸'); return t
+@case
+def F4_禁忌會避開(b):
+    t = T(b); t.click('個人設定'); t.p.fill('#avoid', '雞胸、蛋'); t.click('儲存設定'); t.click('讓我煮！'); t.click('30 分鐘'); t.see('香煎鮭魚'); txt = t.p.locator('.cook').inner_text(); assert '雞' not in txt and '蛋番茄' not in txt, txt; return t
+@case
+def F4_失敗與上限(b):
+    for q, say in [('&recipe=slow&timeout=200', '還沒想好'), ('&recipe=error', '這次沒有推薦成功'), ('&recipe=bad', '這次沒有推薦成功'), ('&recipe=quota', '今天大家的 AI 額度用完了'), ('&recipe=empty', '現有食材湊不到 30 克蛋白質')]:
+        t = T(b, q); t.click('讓我煮！'); t.click('20 分鐘'); t.see(say); t.click('返回'); t.see('先吃這些'); assert not t.errs
+    t = T(b); t.click('讓我煮！')
+    for i in range(20): t.click(['10 分鐘', '20 分鐘'][i % 2]); expect(t.p.locator('.recipe').first).to_be_visible()
+    t.click('30 分鐘'); t.see('今天的推薦次數用完了'); t.shot('quota'); t.click('回到我的冰箱'); t.see('先吃這些'); return t
+@case
+def F5_我煮了與復原(b):
+    t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.see('全熟'); t.shot('recipe'); t.click('我煮了')
+    assert t.p.locator('.opt[data-val=done][aria-pressed=true]').count() == 3
+    t.click('雞胸肉還有剩'); t.shot('cooked'); t.click('更新冰箱'); t.see('冰箱更新好了'); n = t.names(); assert not any('青江菜' in x or '鴻喜菇' in x for x in n) and any('雞胸肉' in x and '剩一些' in x for x in n), n; t.shot('updated')
+    logs = lambda: t.p.evaluate("JSON.parse(localStorage.getItem('ff1:demo-full:logs')||'{}')")
+    l = list(logs().values()); assert len(l) == 1 and l[0]['protein'] == 42 and l[0]['kcal'] == 310, l
+    t.click('復原'); t.p.wait_for_timeout(100); n = t.names(); assert any('青江菜' in x for x in n) and not any('剩一些' in x for x in n); assert logs() == {}; return t
+@case
+def 上一頁不會壞掉(b):
+    t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.p.go_back(); t.see('番茄雞胸滑蛋'); t.p.go_back(); t.see('先吃這些'); return t
+@case
+def 輸入的文字不會變成程式碼(b):
+    t = T(b); t.click('番茄'); t.p.fill('#name', '<img src=x onerror=alert(1)>'); t.click('儲存'); t.see('<img src=x'); assert t.p.locator('#app img').count() == 0; return t
+@case
+def 版面_手機到電腦都不會超出(b):
+    for w, h in [(320, 640), (390, 844), (768, 1024), (1280, 900)]:
+        t = T(b, w=w, h=h)
+        chk = lambda n: (t.p.evaluate('document.documentElement.scrollWidth') <= w) or (_ for _ in ()).throw(AssertionError(f'{n} 在 {w}px 超出'))
+        chk('首頁'); t.shot(f'home{w}')
+        if w >= 900: t.click('20 分鐘'); t.see('蒜香雞胸'); t.shot('desktop'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.shot('desktop-recipe'); t.click('返回'); t.see('先吃這些')
+        else:
+            t.click('讓我煮！'); t.click('20 分鐘'); t.see('蒜香雞胸'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.click('我煮了'); chk('煮好'); t.shot(f'cooked{w}')
+        assert not t.errs
+    return t
+
+with sync_playwright() as p:
+    exe = os.environ.get('CHROME'); b = p.chromium.launch(**({'executable_path': exe} if exe else {}))
+    only = sys.argv[1:]
+    for c in cases:
+        if only and not any(o in c.__name__ for o in only): continue
+        try: t = c(b); assert not t.errs, t.errs; results.append(1); print('通過', c.__name__)
+        except Exception as e: results.append(0); print('失敗', c.__name__, '|', str(e)[:500])
+        for x in b.contexts: x.close()
+    b.close()
+print(f'{sum(results)}/{len(results)} 通過'); sys.exit(0 if all(results) else 1)
