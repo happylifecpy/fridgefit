@@ -33,6 +33,13 @@ h1:focus{outline:none}
 .show::after{bottom:0}
 .home header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px}
 .home header h1{font-size:30px;line-height:1.2;font-weight:900}
+.corner{display:flex;align-items:center;gap:4px}
+.account{position:relative}
+.avatar{position:relative;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--ink);color:var(--white);font-weight:700;line-height:1;flex:none}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.menu{position:absolute;z-index:4;right:0;top:50px;width:min(300px,calc(100vw - 40px));background:var(--white);border:2px solid var(--ink);border-radius:8px;padding:16px}
+.who{display:flex;align-items:center;gap:12px;margin-bottom:16px}.who>div{min-width:0;line-height:1.45;overflow-wrap:anywhere}.who b{display:block;font-size:17px}.who span:not(.avatar){font-size:15px}
+.menu .btn{min-height:48px;font-size:16px}
 .expired{margin:0 20px 8px;padding:6px 6px 6px 14px;background:var(--dark);color:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px}
 .expired button{color:inherit}
 .expired .name{border:0;background:none;padding:0;min-height:44px;text-align:left}
@@ -104,7 +111,7 @@ h1:focus{outline:none}
  .home{display:grid;grid-template-columns:minmax(0,1fr) 400px}
  .home>.left{padding:20px 0 40px;min-width:0}
  .home header{padding:8px 32px 18px}.home header h1{font-size:38px}
- .home .deskadd{display:block!important;width:auto}
+ .home .deskadd{display:block!important;width:auto;margin-right:12px}
  .expired{margin:0 32px 10px;padding-left:18px;font-size:16px}
  .shelf{margin-top:26px}.shelf h2{padding:0 32px 6px;font-size:20px}
  .row{padding:0 32px;display:flex;flex-wrap:wrap;gap:16px}

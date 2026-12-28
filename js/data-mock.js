@@ -14,6 +14,8 @@ const delay = Number(flags.get('delay') ?? 900);
 let uid = store.get('session', null), listener = () => {};
 const key = (k) => `${uid}:${k}`;
 
+const who = () => ({ uid, name: '示範使用者', email: 'demo@example.com', photo: null });
+
 function seed() {
   const t = today();
   const i = (name, qty, cat, loc, left) => ({ ...makeItem({ name, qty, cat, loc }, t), expires: addDays(t, left) });
@@ -63,8 +65,8 @@ async function fake(kind, make) {
 
 export const db = {
   demo: true,
-  onUser(cb) { listener = cb; cb(uid ? { uid } : null); },
-  async signIn(which = 'full') { uid = which === 'empty' ? 'demo-empty' : 'demo-full'; store.set('session', uid); listener({ uid }); },
+  onUser(cb) { listener = cb; cb(uid ? who() : null); },
+  async signIn(which = 'full') { uid = which === 'empty' ? 'demo-empty' : 'demo-full'; store.set('session', uid); listener(who()); },
   async signOut() { uid = null; store.set('session', null); listener(null); },
   async isMember() { return !!store.get(key('member'), false); },
   async join(code) {

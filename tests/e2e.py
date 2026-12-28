@@ -126,6 +126,13 @@ def F6_自訂廚具(b):
     assert on('壓力鍋') == 'true' and on('<b>舒肥機') == 'true'; t.shot('tool2')
     t.click('壓力鍋', exact=True); assert t.p.get_by_role('button', name='壓力鍋', exact=True).count() == 0; t.click('儲存設定'); t.see('設定儲存好了'); return t
 @case
+def F0_右上角帳號(b):
+    for w, h in [(320, 640), (390, 844), (1280, 900)]:
+        t = T(b, w=w, h=h); t.no('demo@example.com'); t.click('你的帳號'); t.see('示範使用者'); t.see('demo@example.com'); t.shot(f'account{w}')
+        r = t.p.locator('#menu').bounding_box(); assert r['x'] >= 0 and r['x'] + r['width'] <= w, r
+        t.p.keyboard.press('Escape'); t.no('demo@example.com'); t.click('你的帳號'); t.p.get_by_role('heading', name='我的冰箱').click(); t.no('demo@example.com'); assert not t.errs
+    t.click('你的帳號'); t.click('雞胸肉'); t.see('修改食材'); t.click('返回'); t.click('你的帳號'); t.click('登出'); t.see('用 Google 帳號登入'); return t
+@case
 def 上一頁不會壞掉(b):
     t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.p.go_back(); t.see('番茄雞胸滑蛋'); t.p.go_back(); t.see('先吃這些'); return t
 @case

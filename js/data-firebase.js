@@ -22,7 +22,7 @@ const quota = (e) => (/429|quota|resource.?exhausted/i.test(`${e?.code} ${e?.mes
 
 export const db = {
   demo: false,
-  onUser(cb) { F.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid } : null)); },
+  onUser(cb) { F.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, name: u.displayName, email: u.email, photo: u.photoURL } : null)); },
   async signIn() {
     const p = new F.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     await F.signInWithPopup(auth, p);

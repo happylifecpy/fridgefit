@@ -7,7 +7,7 @@ import { shrinkPhoto } from './image.js';
 const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
 const root = document.getElementById('app'), toastBox = document.getElementById('toast');
 const $ = (id) => document.getElementById(id);
-const fresh = () => ({ view: 'login', demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -25,7 +25,7 @@ function render() {
 // 「上一頁」也要能用：每次換頁都留一筆紀錄。返回時回到首頁，避免停在已經結束的步驟。
 const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe']);
 function go(view, patch = {}, { replace = false } = {}) {
-  Object.assign(s, { error: '' }, patch, { view });
+  Object.assign(s, { error: '', menu: false }, patch, { view });
   try { history[replace ? 'replaceState' : 'pushState']({ view }, ''); } catch { /* 內嵌預覽可能不允許 */ }
   render();
 }
@@ -36,7 +36,7 @@ addEventListener('popstate', (e) => {
   if (!SAFE.has(v) || (v === 'recipe' && !s.recipe) || (v === 'confirm' && !s.draft.length)) v = 'home';
   if (s.cook.state === 'loading') s.cook = { ...s.cook, state: 'idle', minutes: 0 };
   if (v === 'settings') Object.assign(s, { form: structuredClone(s.settings), addTool: false, toolError: '' });
-  Object.assign(s, { view: v, error: '' }); render();
+  Object.assign(s, { view: v, error: '', menu: false }); render();
 });
 
 let toastTimer;
@@ -152,6 +152,7 @@ const acts = {
     if (!(await db.join(code))) { s.error = '邀請碼不正確。請向給你網址的朋友確認。'; render(); return $('code').focus(); }
     s.code = ''; await enter();
   }),
+  account: () => { s.menu = !s.menu; render(); $('me').focus(); },
   home: () => go('home'),
   settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '' }),
   'open-tool': () => { readForm(); s.addTool = true; render(); $('tool').focus(); },
@@ -229,6 +230,9 @@ const acts = {
     toast('冰箱更新好了', async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
   }),
 };
+document.addEventListener('click', (e) => { if (s.menu && !e.target.closest('.account')) { s.menu = false; render(); } }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.menu) { s.menu = false; render(); $('me')?.focus(); } });
+root.addEventListener('error', (e) => { if (e.target.matches?.('.avatar img')) e.target.remove(); }, true); // 頭像載不到就顯示名字的第一個字
 root.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
 root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
 root.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
@@ -252,7 +256,7 @@ async function enter() {
 }
 installIcons();
 db.onUser(async (user) => {
-  job++; s = fresh(); lastView = '';
+  job++; s = { ...fresh(), user }; lastView = '';
   if (!user) return go('login', {}, { replace: true });
   try { if (await db.isMember()) await enter(); else go('invite', {}, { replace: true }); }
   catch (e) { console.error(e); go('fatal', { error: navigator.onLine === false ? '現在沒有網路。連上網路後再重新整理。' : '連線出了問題。請稍後重新整理。' }, { replace: true }); }
