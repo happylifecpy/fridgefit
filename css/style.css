@@ -61,6 +61,7 @@ h1:focus{outline:none}
 .cell .main b{font-size:17px}
 .flag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:4px;background:var(--yolk);font-size:14px;font-weight:700}
 .add{width:100%;min-height:48px;border:2px dashed #5F858C;border-radius:8px;background:none;font-weight:700}
+.adds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .bar{margin:28px auto 0;width:220px;height:10px;border-radius:5px;background:var(--glass);overflow:hidden}
 .bar i{display:block;width:40%;height:100%;border-radius:5px;background:var(--ink);animation:slide 1.4s ease-in-out infinite alternate}
 @keyframes slide{from{transform:translateX(0)}to{transform:translateX(150%)}}

@@ -7,7 +7,7 @@ import { shrinkPhoto } from './image.js';
 const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
 const root = document.getElementById('app'), toastBox = document.getElementById('toast'), side = document.getElementById('side');
 const $ = (id) => document.getElementById(id);
-const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photo: null, fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photos: [], photoCount: 1, photoNote: '', fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -94,27 +94,34 @@ async function scan() {
     if (navigator.onLine === false && !db.demo) return fail('現在沒有網路', '辨識食材需要網路。照片還在，連上網路後可以再試一次。', true);
     if (!(await db.bumpUsage('photo'))) return fail('今天的辨識次數用完了', `每人每天可以辨識 ${CONFIG.limits.photo} 次，明天會重新計算。今天可以先手動新增。`, false);
     left = CONFIG.limits.photo - (await db.getUsage()).photo;
-    const raw = await withTimeout(db.aiPhoto(s.photo), limitMs('photo'));
+    const raw = await withTimeout(db.aiPhoto(s.photos), R.photoWait(limitMs('photo'), s.photos.length));
     if (my !== job) return;
     const draft = R.parsePhoto(raw);
-    if (!draft.length) return fail('照片裡沒有看到食材', '換個角度，或靠近一點再拍一張。也可以手動新增。', false, left);
-    s.photo = null;
+    if (!draft.length) return fail('照片裡沒有看到食材', '換個角度，或靠近一點再拍。也可以手動新增。', false, left);
+    s.photos = [];
     // 原本手動輸入的內容要留著
     go('confirm', { draft: [...s.draft, ...draft], draftFromPhoto: true }, { replace: true });
   } catch (e) {
     console.warn('scan', e.code ?? e.message);
     if (e.code === 'quota') fail('今天大家的 AI 額度用完了', '這是所有人共用的免費額度，明天會恢復。今天可以先手動新增。', false);
     else if (e.code === 'busy') fail('現在有點塞車', '同時太多人在用 AI。照片還在，等一分鐘再試，或先手動新增。', true, left);
-    else if (e.code === 'timeout') fail(`等了 ${CONFIG.timeouts.photo / 1000} 秒，還沒辨識完成`, '照片還在，可以再試一次。趕時間的話，先手動新增也行。', true, left);
+    else if (e.code === 'timeout') fail(`等了 ${R.photoWait(CONFIG.timeouts.photo, s.photos.length) / 1000} 秒，還沒辨識完成`, '照片還在，可以再試一次。趕時間的話，先手動新增也行。', true, left);
     else fail('這次沒有辨識成功', '照片還在，可以再試一次，或先手動新增。', true, left);
   }
 }
-async function pickPhoto(file) {
-  if (!file) return;
-  const my = ++job;
-  go('scanning');
-  try { const { base64 } = await shrinkPhoto(file); if (my !== job) return; s.photo = base64; }
-  catch { if (my === job) go('add', { error: '這張照片打不開。請換一張，或直接用「拍照」。' }, { replace: true }); return; }
+async function pickPhotos(list) {
+  const picked = [...(list ?? [])], use = picked.slice(0, R.MAX_PHOTOS);
+  if (!use.length) return;
+  const my = ++job, photos = [];
+  go('scanning', { photoCount: use.length });
+  for (const f of use) { // 一張一張縮，手機記憶體才夠
+    try { photos.push((await shrinkPhoto(f)).base64); } catch { /* 打不開的跳過，下面會說明 */ }
+    if (my !== job) return;
+  }
+  const bad = use.length - photos.length;
+  if (!photos.length) return go('add', { error: `${use.length > 1 ? '這些' : '這張'}照片打不開。請換一張，或直接用「拍照」。` }, { replace: true });
+  s.photoNote = [picked.length > use.length && `一次最多 ${R.MAX_PHOTOS} 張，只看了前 ${R.MAX_PHOTOS} 張。`, bad && `有 ${bad} 張打不開，已經跳過。`].filter(Boolean).join('');
+  Object.assign(s, { photos, photoCount: photos.length }); if (bad) render();
   scan();
 }
 
@@ -235,7 +242,7 @@ const acts = {
   add: () => { job++; if (s.cook.state === 'loading') resetCook(); go('add'); },
   camera: () => $('cam').click(),
   album: () => $('alb').click(),
-  manual: () => { job++; if (s.draft.length) go('confirm'); else { s.draftFromPhoto = false; acts['new-draft'](); } },
+  manual: () => { job++; s.photoNote = ''; if (s.draft.length) go('confirm'); else { s.draftFromPhoto = false; acts['new-draft'](); } },
   'cancel-scan': () => { job++; go('add', {}, { replace: true }); },
   'retry-scan': () => { go('scanning', {}, { replace: true }); scan(); },
   'new-draft': () => openEdit({ ...R.makeItem({ name: '', qty: '', cat: 'vegetable', loc: 'fridge' }) }, true, true),
@@ -337,7 +344,7 @@ document.body.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
 document.body.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
 root.addEventListener('change', (e) => {
-  if (e.target.type === 'file') { const f = e.target.files[0]; e.target.value = ''; return pickPhoto(f); }
+  if (e.target.type === 'file') { const list = [...e.target.files]; e.target.value = ''; return pickPhotos(list); }
   if (e.target.id === 'cat') {
     readForm(); const f = s.form, cat = e.target.value, loc = R.bestLoc(cat, f.loc);
     relocate(R.isDate(f.expires) && R.daysLeft(f) < 0 ? { cat, loc } : { cat, loc, expires: R.estimate(cat, loc, f.isNew || loc !== 'fridge' ? R.today() : f.bought) });
@@ -348,7 +355,7 @@ const hasFile = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 const canDrop = () => s.settings && (s.view === 'add' || (s.view === 'home' && !s.items.length));
 addEventListener('dragover', (e) => { if (!hasFile(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = canDrop() ? 'copy' : 'none'; document.body.classList.toggle('dropping', !!canDrop()); });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
-addEventListener('drop', (e) => { if (!hasFile(e)) return; e.preventDefault(); document.body.classList.remove('dropping'); if (canDrop()) pickPhoto(e.dataTransfer.files[0]); });
+addEventListener('drop', (e) => { if (!hasFile(e)) return; e.preventDefault(); document.body.classList.remove('dropping'); if (canDrop()) pickPhotos(e.dataTransfer.files); });
 // 放著過夜再打開，天數要更新
 let day = R.today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== R.today()) { day = R.today(); if (s.view === 'home') { resetCook(); render(); } } });

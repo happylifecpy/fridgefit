@@ -2,6 +2,8 @@
 export const SOON_DAYS = 2;
 export const MIN_PROTEIN = 30;
 export const MAX_PHOTO_ITEMS = 30;
+export const MAX_PHOTOS = 5; // 一次最多幾張，合併成一次辨識
+export const photoWait = (base, n) => base + (n - 1) * 5000; // 照片越多等越久（毫秒）
 export const LOCS = { fridge: '冷藏', freezer: '冷凍', room: '常溫' };
 export const EQUIPMENT = ['瓦斯爐或電磁爐', '電鍋', '氣炸鍋', '烤箱', '微波爐'];
 export const MAX_EQUIPMENT = 10; // 內建加自訂，和 firestore.rules 的上限一致

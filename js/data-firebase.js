@@ -1,6 +1,6 @@
 // 正式資料版：介面和 data-mock.js 完全相同。
 import { CONFIG } from './config.js';
-import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS } from './rules.js';
+import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS, photoWait } from './rules.js';
 import { photoPrompt, photoSchema, recipePrompt, recipeSchema, chatSystem } from './ai.js';
 import * as F from '../vendor/firebase.js';
 
@@ -59,7 +59,7 @@ export const db = {
     await F.setDoc(usage(), { ...u, [kind]: u[kind] + 1 });
     return true;
   },
-  aiPhoto: (base64) => withRetry(async () => (await model(photoSchema, 0.1, CONFIG.timeouts.photo).generateContent([{ inlineData: { data: base64, mimeType: 'image/jpeg' } }, { text: photoPrompt }])).response.text()),
+  aiPhoto: (list) => withRetry(async () => (await model(photoSchema, 0.1, photoWait(CONFIG.timeouts.photo, list.length)).generateContent([...list.map((data) => ({ inlineData: { data, mimeType: 'image/jpeg' } })), { text: photoPrompt(list.length) }])).response.text()),
   aiRecipes: (payload) => withRetry(async () => (await model(recipeSchema, 0.8, CONFIG.timeouts.recipe).generateContent(recipePrompt(payload))).response.text()),
   aiChat: (ctx, history) => withRetry(async () => {
     const m = F.getGenerativeModel(ai, { model: CONFIG.model, systemInstruction: chatSystem(ctx), generationConfig: { temperature: 0.7 } }, { timeout: CONFIG.timeouts.chat });

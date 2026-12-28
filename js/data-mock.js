@@ -97,7 +97,7 @@ export const db = {
     store.set(key(`usage:${today()}`), { ...u, [kind]: (u[kind] ?? 0) + 1 });
     return true;
   },
-  aiPhoto: () => fake('photo', () => PHOTO),
+  aiPhoto: (list) => { db.lastPhotos = list.length; return fake('photo', () => PHOTO); },
   aiChat: (ctx, history) => fake('chat', () => {
     const q = history.at(-1).text, first = ctx.fridge[0];
     if (/沒有|代替|換成/.test(q)) return '可以換！沒有的話，用味道接近的就好。\n・醬油可以用鹽加一點點糖\n・蒜頭可以用蔥或薑';

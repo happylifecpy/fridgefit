@@ -31,7 +31,7 @@ class T:
     def no(s, t): expect(s.p.get_by_text(t)).to_have_count(0)
     def shot(s, n):
         if SHOTS: s.p.wait_for_timeout(60); s.p.screenshot(path=f'{SHOTS}/{n}.png')
-    def upload(s, i='#alb'): s.p.set_input_files(i, PHOTO)
+    def upload(s, i='#alb', files=None): s.p.set_input_files(i, files or PHOTO)
     def names(s): return s.p.locator('.unit .tag').all_inner_texts()
 def case(fn): cases.append(fn); return fn
 cases = []
@@ -188,6 +188,14 @@ def F13_分頁切換(b):
     for name, text in [('讓我煮！', '想花幾分鐘？'), ('飲食紀錄', '還沒有紀錄'), ('收藏的料理', '還沒有收藏'), ('我的冰箱', '先吃這些')]: t.click(name); t.see(text); assert cur() == name
     t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); expect(tabs).to_have_count(0); t.click('返回'); assert cur() == '讓我煮！'
     a = t.p.locator('.tabs').bounding_box(); assert a['y'] + a['height'] <= 845, a; return t
+@case
+def F1_一次選多張(b):
+    bad = tempfile.NamedTemporaryFile(suffix='.png', delete=False); bad.write(b'x'); bad.close()
+    t = T(b, '&delay=300', which='從空冰箱開始'); n = lambda: t.p.evaluate("import('./js/data-mock.js').then(m=>m.db.lastPhotos)"); used = lambda: t.p.evaluate("Object.entries(localStorage).filter(([k])=>k.includes('usage')).map(([,v])=>JSON.parse(v).photo)[0]")
+    t.click('拍照加入食材'); t.see('最多 5 張'); t.upload(files=[PHOTO] * 3); t.see('正在看 3 張照片'); t.see('最多等 30 秒'); t.see('看到 5 樣食材'); assert n() == 3 and used() == 1; t.shot('confirm3')
+    t.click('再加照片'); t.upload(files=[PHOTO] * 7); t.see('只看了前 5 張'); t.see('看到 10 樣食材'); assert n() == 5 and used() == 2
+    t.click('再加照片'); t.upload(files=[PHOTO, bad.name]); t.see('有 1 張打不開'); assert n() == 1
+    t.click('再加照片'); t.upload(files=[bad.name] * 2); t.see('這些照片打不開'); t.click('不拍照，手動新增'); t.see('看到 15 樣食材'); t.no('打不開'); assert t.p.locator('#cam').count() == 0; return t
 @case
 def F1_電腦版拖照片進來(b):
     t = T(b, w=1280, h=900, which='從空冰箱開始'); t.see('把買菜的照片拖進來'); t.see('不要拍到人或發票'); t.shot('emptywide')
