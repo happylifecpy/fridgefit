@@ -25,7 +25,7 @@ python -m http.server 8000
 | `js/config.js` | 設定：資料來源、AI 模型、每日次數、逾時秒數 |
 | `js/rules.js` | 業務規則：保存天數、分層、檢查 AI 結果 |
 | `js/app.js` | 操作流程 |
-| `js/views.js`、`css/style.css` | 畫面 |
+| `js/views.js`、`css/style.css` | 畫面。860px 以上用電腦版（上方選單），以下用手機版（下方分頁） |
 | `js/ai.js` | 給 Gemini 的指令和輸出格式（辨識、推薦、聊天） |
 | `js/icons.js` | 食材圖案 |
 | `js/image.js` | 照片縮小 |

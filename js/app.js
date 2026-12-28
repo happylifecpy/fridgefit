@@ -16,10 +16,10 @@ const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // �
 let lastView = '';
 function render() {
   const keep = lastView === s.view && document.activeElement?.id && root.contains(document.activeElement) ? document.activeElement.id : '';
-  root.innerHTML = V[s.view](s);
+  root.innerHTML = V.frame(s, V[s.view](s));
   if (lastView !== s.view) { scrollTo(0, 0); root.querySelector('h1')?.focus({ preventScroll: true }); } else if (keep) $(keep)?.focus();
   if (lastView !== s.view && !toastBox.querySelector('button')) toastBox.innerHTML = '';
-  toastBox.style.bottom = `${(root.querySelector('.foot')?.offsetHeight || 20) + 12}px`; // 不要蓋住下方按鈕
+  toastBox.style.bottom = `${(root.querySelector('.foot')?.offsetHeight || root.querySelector('.tabs')?.offsetHeight || 20) + 12}px`; // 不要蓋住下方按鈕
   lastView = s.view;
   syncSide();
 }
@@ -35,7 +35,6 @@ function syncSide(force = false) {
   const typing = document.activeElement?.id === 'say', oldTop = $('talk')?.scrollTop;
   side.innerHTML = on ? V.chat(s) : '';
   document.body.classList.toggle('chatting', on && c.open);
-  document.body.classList.toggle('hasfab', on && !c.open);
   root.inert = on && c.open && !wide();
   if (typing) $('say')?.focus({ preventScroll: true });
   if ($('talk') && oldTop) $('talk').scrollTop = oldTop;
@@ -45,11 +44,12 @@ matchMedia('(min-width:900px)').addEventListener('change', () => { root.inert = 
 const SAFE = new Set(['home', 'add', 'confirm', 'settings', 'cook', 'recipe', 'diary', 'favs']);
 function go(view, patch = {}, { replace = false } = {}) {
   Object.assign(s, { error: '', menu: false }, patch, { view });
+  if (view === 'recipe' && matchMedia('(min-width:1240px)').matches && chatWasOpen()) s.chat.open = true; // 螢幕夠寬，看步驟時聊天室直接放在旁邊
   try { history[replace ? 'replaceState' : 'pushState']({ view }, ''); } catch { /* 內嵌預覽可能不允許 */ }
   render();
 }
 addEventListener('popstate', (e) => {
-  if (s.chat.pushed) { s.chat.pushed = false; s.chat.open = false; syncSide(); return $('fab')?.focus(); } // 手機按上一頁先關聊天室
+  if (s.chat.pushed) { s.chat.pushed = false; s.chat.open = false; syncSide(); return focusChat(); } // 手機按上一頁先關聊天室
   if (!s.settings) return render();
   job++; // 取消進行中的辨識
   let v = e.state?.view;
@@ -272,7 +272,7 @@ const acts = {
   'close-chat': () => {
     rememberChat(false);
     if (s.chat.pushed) return history.back();
-    s.chat.open = false; syncSide(); $('fab')?.focus();
+    s.chat.open = false; syncSide(); focusChat();
   },
   diary: () => go('diary'),
   'new-log': () => go('logForm', { errorField: '', form: { kind: 'ate', name: '', date: R.today(), time: R.clock(Date.now()), protein: '', kcal: '' } }),
@@ -286,7 +286,7 @@ const acts = {
   again: (el) => guard(async () => {
     const u = R.usuals(s.logs).find((x) => x.name === el.dataset.name); if (!u) return;
     const log = R.logAgain(u); await saveLog(log); render();
-    toast(`記了${log.name}`, async () => { await saveLog(null, log.id); if (s.view === 'diary') render(); });
+    toast(`記了${log.name}`, async () => { await saveLog(null, log.id); if (['diary', 'home'].includes(s.view)) render(); });
   }),
   favs: () => go('favs'),
   'open-fav': (el) => go('recipe', { recipeFrom: 'favs', recipe: R.fromFav(s.favs.find((f) => f.id === el.dataset.id), s.items, s.settings) }),
@@ -343,10 +343,17 @@ root.addEventListener('change', (e) => {
     relocate(R.isDate(f.expires) && R.daysLeft(f) < 0 ? { cat, loc } : { cat, loc, expires: R.estimate(cat, loc, f.isNew || loc !== 'fridge' ? R.today() : f.bought) });
   }
 });
+// 電腦版可以把照片拖進來。只在看得到照片說明的畫面接受，其他地方只擋住瀏覽器直接開圖。
+const hasFile = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+const canDrop = () => s.settings && (s.view === 'add' || (s.view === 'home' && !s.items.length));
+addEventListener('dragover', (e) => { if (!hasFile(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = canDrop() ? 'copy' : 'none'; document.body.classList.toggle('dropping', !!canDrop()); });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+addEventListener('drop', (e) => { if (!hasFile(e)) return; e.preventDefault(); document.body.classList.remove('dropping'); if (canDrop()) pickPhoto(e.dataTransfer.files[0]); });
 // 放著過夜再打開，天數要更新
 let day = R.today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== R.today()) { day = R.today(); if (s.view === 'home') { resetCook(); render(); } } });
 
+const focusChat = () => [...root.querySelectorAll('[data-act=chat]')].find((b) => b.offsetParent)?.focus({ preventScroll: true });
 function rememberChat(open) { if (wide()) try { localStorage.setItem('ff-chat', open ? '1' : '0'); } catch { /* 記不住也沒關係 */ } }
 function chatWasOpen() { try { return localStorage.getItem('ff-chat') !== '0'; } catch { return true; } }
 
@@ -354,7 +361,6 @@ function chatWasOpen() { try { return localStorage.getItem('ff-chat') !== '0'; }
 async function enter() {
   s.settings = await db.getSettings();
   [s.items, s.logs, s.favs] = await Promise.all([db.getItems(), db.getLogs(), db.getFavs()]);
-  s.chat.open = matchMedia('(min-width:1240px)').matches && chatWasOpen(); // 螢幕夠寬就直接放在旁邊
   if (s.settings) go('home', {}, { replace: true });
   else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '', goalError: '' }, { replace: true });
 }

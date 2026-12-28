@@ -1,4 +1,4 @@
-:root{--ice:#E3EDEF;--ice2:#C9DBDF;--glass:#A5C3C9;--ink:#0F3D3A;--dark:#33423F;--yolk:#FFC42E;--red:#C43625;--redtext:#A82A1B;--white:#fff;color-scheme:light}
+:root{--ice:#E3EDEF;--ice2:#C9DBDF;--glass:#A5C3C9;--ink:#0F3D3A;--dark:#33423F;--yolk:#FFC42E;--red:#C43625;--shell:#8DB2BA;--in:#F1F7F8;--mid:#4F7A84;--redtext:#A82A1B;--white:#fff;color-scheme:light}
 *{box-sizing:border-box}
 #app{container:app/inline-size}
 html{height:100%;-webkit-text-size-adjust:100%}
@@ -30,36 +30,15 @@ h1:focus{outline:none}
 .danger{color:var(--redtext);font-weight:700}
 /* 層架 */
 .show{position:relative;display:flex;justify-content:center;align-items:flex-end;gap:14px;height:106px;padding-bottom:10px;margin-bottom:26px}
-.show::after,.row::before{content:'';position:absolute;left:0;right:0;height:10px;background:var(--glass);border-top:3px solid #F7FCFC}
 .show::after{bottom:0}
-.home header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px}
-.home header h1{font-size:30px;line-height:1.2;font-weight:900}
-.corner{display:flex;align-items:center;gap:4px}
 .account{position:relative}
 .avatar{position:relative;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--ink);color:var(--white);font-weight:700;line-height:1;flex:none}
 .avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .menu{position:absolute;z-index:4;right:0;top:50px;width:min(300px,calc(100vw - 40px));background:var(--white);border:2px solid var(--ink);border-radius:8px;padding:16px}
 .who{display:flex;align-items:center;gap:12px;margin-bottom:16px}.who>div{min-width:0;line-height:1.45;overflow-wrap:anywhere}.who b{display:block;font-size:17px}.who span:not(.avatar){font-size:15px}
 .menu .btn{min-height:48px;font-size:16px}
-.expired{margin:0 20px 8px;padding:6px 6px 6px 14px;background:var(--dark);color:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px}
 .expired button{color:inherit}
 .expired .name{border:0;background:none;padding:0;min-height:44px;text-align:left}
-.shelf{margin-top:16px}
-.shelf h2{padding:0 20px 4px;font-size:18px;font-weight:700}
-.row{position:relative;padding:0 20px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px}
-.row::before{top:66px}
-.unit{position:relative;display:flex;flex-direction:column;align-items:center;border:0;background:none;padding:0;min-width:0}
-.unit .food{width:66px;height:66px;max-width:100%}
-.unit:nth-child(4n+5)::before{content:'';position:absolute;left:-20px;width:100cqw;top:66px;height:10px;background:var(--glass);border-top:3px solid #F7FCFC}
-.unit .food{position:relative}
-.tag{position:relative;margin-top:5px;width:100%;padding:6px 3px 7px;border-radius:4px;background:var(--white);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
-.tag b{display:block;font-size:17px}
-.tag .q{display:none}
-.soon .tag{background:var(--red);color:var(--white)}
-.estimate{padding:22px 20px}
-.homefoot .btn{padding:0 8px;white-space:nowrap}
-.homefoot>div{display:grid;grid-template-columns:1fr 1.35fr}
-.pane{display:none}
 /* 表單 */
 .field{display:block;margin-bottom:16px}
 .field>span,.lab{display:block;font-weight:700;margin-bottom:6px}
@@ -94,13 +73,8 @@ h1:focus{outline:none}
 .recipe .head b{font-size:20px;line-height:1.35;font-weight:900;overflow-wrap:anywhere}
 .recipe .pics{display:flex;flex:none}
 .recipe span{display:block}
-.nut{margin:8px 0 0;line-height:1.5}.nut b{font-size:20px}
 .first{margin-top:8px;font-size:15px;font-weight:700;color:var(--redtext)}
 .small{font-size:14px;line-height:1.5}
-.cook .show{margin:28px -20px 28px}
-.steps{display:flex;flex-direction:column;gap:14px;margin:18px 0}
-.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;line-height:1.55}
-.steps li>b{font-size:22px;line-height:1.2}
 .used li{display:flex;align-items:center;gap:10px;margin-bottom:20px}
 .used .t{flex:1;min-width:0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}.used .t b{font-size:17px}
 .opt{flex:none;min-height:44px;padding:0 10px;border:2px solid var(--ink);border-radius:8px;background:var(--white);font-size:15px;font-weight:700}
@@ -108,11 +82,6 @@ h1:focus{outline:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ask{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 16px;border:2px solid var(--ink);border-radius:8px;background:var(--white);text-align:left;line-height:1.4;font-size:15px}
 .ask b{display:block;font-size:17px}.ask svg{flex:none}
-.home main>.ask{width:calc(100% - 40px);margin:0 20px 10px}
-.links{margin:24px 0}.links h2{font-size:18px;font-weight:700;margin-bottom:10px}
-.links ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.links a{display:block;height:100%;min-height:72px;padding:10px 12px;background:var(--white);border-radius:8px;text-decoration:none;line-height:1.4}
-.links b{display:block;text-decoration:underline;text-underline-offset:4px}.links span{font-size:14px}
 .talk{display:flex;flex-direction:column;gap:12px}
 .talk li{max-width:86%;padding:11px 15px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 .talk .mine{align-self:flex-end;background:var(--ink);color:var(--white);border-bottom-right-radius:3px}
@@ -120,25 +89,19 @@ h1:focus{outline:none}
 .talk .bar{margin:8px 0;width:120px}
 .say{display:flex;gap:8px;align-items:flex-end}.say textarea{flex:1;min-width:0;height:auto;min-height:50px;max-height:140px;padding:10px 14px;line-height:1.5;resize:none;field-sizing:content}
 .say .btn{width:auto;min-height:50px;border-radius:25px;font-size:16px}
-.fab{position:fixed;z-index:3;right:20px;bottom:calc(112px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:3px solid var(--white);background:var(--ink);color:var(--white);display:grid;place-items:center;padding:0}
-.estimate{padding-bottom:90px!important}
 .room{position:fixed;z-index:6;inset:0;background:var(--ice2);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 .room header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 12px 12px 20px;background:var(--ink);color:var(--white)}
 .room h2{font-size:20px;line-height:1.3;font-weight:900}.room header p{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .room .scroll{flex:1;overflow-y:auto;padding:18px 20px;overscroll-behavior:contain}
 .room .chips{margin-top:16px}.room .fine{margin-top:20px}
 .room .say{padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--white)}
-.hasfab #toast{right:94px}
 @media(min-width:900px){
- .hasfab #toast{right:20px}
  .room{left:auto;width:360px;border-left:3px solid var(--glass)}
  .chatting #app{margin-right:360px}
  .chatting #toast{right:380px}
- .fab{bottom:28px;right:28px}
 }
 /* 飲食紀錄 */
 .two.even{grid-template-columns:repeat(2,minmax(0,1fr))}
-.day{margin-bottom:28px}.day h2{font-size:20px;font-weight:900;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}.day h2 span{font-size:15px;font-weight:500}
 .tl{position:relative}.tl::before{content:'';position:absolute;left:60px;top:14px;bottom:14px;width:3px;background:var(--glass)}
 .tl li{position:relative;display:grid;grid-template-columns:46px minmax(0,1fr);gap:32px;align-items:start;margin-bottom:12px}
 .tl time{padding-top:11px;font-size:15px;font-weight:700}
@@ -146,38 +109,165 @@ h1:focus{outline:none}
 .tl .ate::before{background:var(--white)}
 .kind{display:inline-block;margin-right:8px;font-size:14px}
 /* 目標、收藏、再記一次 */
-.meter{display:block;width:100%;height:8px;margin:6px 0 3px;border-radius:4px;background:var(--ice2);overflow:hidden}.meter i{display:block;height:100%;border-radius:4px;background:var(--ink)}
-.ask>span{flex:1;min-width:0}
 .goal{display:flex;align-items:center;gap:10px}.goal .in{width:130px}
-.bars{display:grid;gap:10px;margin-top:24px}.cook .bars{margin:4px 0 14px}
 .top h1{flex:1;min-width:0}
 .favbtn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 11px;border:2px solid var(--ink);border-radius:22px;background:var(--white);font-size:16px;font-weight:700}
 .favbtn[aria-pressed=true] svg{color:var(--yolk)}
-.lack{margin-top:8px;font-size:15px}.lack.all{font-weight:700}
 .body>.note:first-child,.body>.note+.note{margin-bottom:12px}
-.again{margin-bottom:26px}.again h2{font-size:18px;font-weight:700;margin-bottom:10px}.again .chip{max-width:100%;overflow-wrap:anywhere;font-size:15px}
 /* 提示 */
 #toast{position:fixed;z-index:5;left:20px;right:20px;bottom:calc(106px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;pointer-events:none}
 #toast div{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;padding:4px 6px 4px 16px;border-radius:8px;background:var(--ink);color:var(--white)}
 #toast button{border:0;background:none;color:var(--yolk);font-weight:700;min-height:44px;padding:0 14px}
-@container app (min-width:860px){
- .home{display:grid;grid-template-columns:minmax(0,1fr) 400px}
- .home>.left{padding:20px 0 40px;min-width:0}
- .home header{padding:8px 32px 18px}.home header h1{font-size:38px}
- .home .deskadd{display:block!important;width:auto;margin-right:12px}
- .home main>.ask{width:calc(100% - 64px);margin:0 32px 14px}
- .expired{margin:0 32px 10px;padding-left:18px;font-size:16px}
- .shelf{margin-top:26px}.shelf h2{padding:0 32px 6px;font-size:20px}
- .row{padding:0 32px;display:flex;flex-wrap:wrap;gap:16px}
- .row::before{top:84px}.unit{width:112px}.unit .food{width:84px;height:84px}
- .unit:nth-child(4n+5)::before{content:none}
- .tag{margin-top:6px;padding:8px 4px 9px;font-size:15px}.tag b{font-size:19px}.tag .q{display:inline}
- .estimate{padding:26px 32px}
- .homefoot{display:none}
- .pane{display:block;background:var(--ice2);padding:32px 28px}
- .pane>h2{font-size:28px;font-weight:900;margin-bottom:16px}
- .pane .show{margin:28px -28px}
-}
-@container app (max-width:480px){.links ul{grid-template-columns:1fr}.links a{min-height:0;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px}}
-@media(max-width:350px){.homefoot .btn{font-size:16px}.unit .food{width:56px;height:56px;margin-top:10px}.tag{font-size:13px}.tag b{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.6}}
+
+/* ---------- 層架 ---------- */
+.show::after{content:'';position:absolute;left:0;right:0;bottom:0;height:10px;background:var(--glass);border-top:3px solid #F7FCFC}
+.frame{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.frame>.page{flex:1;min-height:0}
+.wideonly{display:none!important}
+.card{background:var(--white);border-radius:12px;padding:16px}
+.card h2{font-size:18px;font-weight:700}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.btn.mini{width:auto;min-height:44px;border-radius:22px;font-size:16px;padding:0 16px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+/* 上方：手機只在首頁出現 */
+.bar-top{display:none;padding-top:env(safe-area-inset-top)}
+.bar-top.athome{display:block}
+.bar-top>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 12px 10px 20px}
+.bar-top h1{font-size:28px;line-height:1.2;font-weight:900;white-space:nowrap}
+.bar-top nav,.logo,.asknav{display:none!important}
+.corner{display:flex;align-items:center;gap:2px}.corner .btn{margin-right:4px}
+/* 下方分頁 */
+.tabs{position:sticky;z-index:3;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--white);padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:3px solid var(--glass)}
+.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:54px;border:0;border-radius:12px;background:none;padding:0;font-size:14px;line-height:1.3;font-weight:700;white-space:nowrap}
+.tabs [aria-current]{background:var(--ink);color:var(--white)}
+/* 首頁：打開的冰箱 */
+.cols{display:flex;flex-direction:column;gap:12px;padding:4px 12px 20px}
+.door{display:contents}
+.fridge{background:var(--shell);border-radius:22px;padding:9px;display:flex;flex-direction:column;gap:9px}
+.inside{flex:1;overflow:hidden;background:var(--in);border-radius:14px;padding:14px 0 16px;display:flex;flex-direction:column;gap:20px}
+.drawer{overflow:hidden;background:#D3E4EB;border-radius:14px;padding:8px 0 14px;display:flex;flex-direction:column;gap:8px}
+.drawer>i{align-self:center;width:110px;height:8px;border-radius:4px;background:var(--shell)}.drawer>p{text-align:center;padding:4px 16px 6px}
+.drawer.none{display:none}
+.shelf{padding:0 12px}.shelf h2{font-size:18px;line-height:1.4;font-weight:900}
+.shelf .name{display:flex;align-items:baseline;gap:8px}.shelf .name p{font-size:14px}
+.row{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px}
+.unit{position:relative;display:flex;flex-direction:column;align-items:center;border:0;background:none;padding:0;min-width:0}
+.unit::before,.ghosts::before{content:'';position:absolute;z-index:-1;left:-100vw;right:-100vw;top:64px;height:10px;background:var(--glass);border-top:3px solid var(--white)}
+.unit .food{width:66px;height:66px;max-width:100%}
+.tag{margin-top:5px;width:100%;padding:6px 3px 7px;border-radius:4px;background:var(--white);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.tag b{display:block;font-size:17px}.tag .q{display:none}
+.soon .tag{background:var(--red);color:var(--white)}
+.estimate{padding:0 12px}
+.expired{margin:0 12px -8px;padding:6px 6px 6px 14px;background:var(--dark);color:var(--white);border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px}
+.ghosts{position:relative;isolation:isolate;height:76px;display:flex;justify-content:space-evenly;padding:0 10px}.ghosts .food{opacity:.22;filter:grayscale(1)}
+.drop{margin:0 12px;padding:22px 16px;border:3px dashed #5F858C;border-radius:14px;background:var(--white);text-align:center}
+.drop p{text-wrap:balance}.drop h2{font-size:26px;line-height:1.35;font-weight:900}.drop>p{margin:6px auto 0;max-width:480px}
+.drop .acts{margin-top:18px;display:flex;flex-direction:column;gap:10px}.drop .small{margin-top:16px}
+.dropping .drop,.dropping .page.plain{outline:4px solid var(--yolk);outline-offset:2px}
+.how{background:var(--white);border-radius:16px;padding:20px 18px}.how h2{font-size:22px;font-weight:900;margin-bottom:16px}
+.how ol{display:flex;flex-direction:column;gap:18px}.how li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px}
+.how li>span{width:40px;height:40px;border-radius:50%;background:var(--yolk);display:grid;place-items:center;font-size:20px;font-weight:900}.how li b{font-size:18px}
+.pane{display:none}
+/* 今天的蛋白質 */
+.today{order:-1;background:var(--ink);color:var(--white);border-radius:16px;padding:14px 18px 16px}
+.today .sum{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}.today h2{font-size:16px;font-weight:700}
+.num{font-size:19px;line-height:1.15}.num b{font-size:44px;font-weight:900}
+.today .left{font-size:18px;color:var(--yolk);padding-bottom:5px}.today .link{color:var(--white)}
+.meter{height:12px;margin-top:8px;border-radius:6px;background:#3B635F;overflow:hidden}.meter i{display:block;height:100%;border-radius:6px;background:var(--yolk)}
+.today ul{display:none}.miss{margin-top:8px;font-size:15px}
+.today .acts{margin-top:12px;display:flex;gap:8px}
+.btn.ghost{width:auto;min-width:0;min-height:44px;border-radius:22px;border:2px solid var(--white);background:none;color:var(--white);font-size:16px;font-weight:700;padding:0 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btn.ghost:first-child{flex:none}
+.today :focus-visible{outline-color:var(--yolk)}
+/* 內頁 */
+.frame .top{min-height:68px}.frame .top.noback{padding-right:12px}
+.cook .show{margin:24px -20px}
+.cook .btn.line{margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:12px}.cards .recipe{margin:0}
+.lack{margin-top:8px;font-size:15px}.lack.all{font-weight:700}
+.nut{margin-top:6px;line-height:1.5}.nut b{font-size:20px}
+.two-col,.dish{display:flex;flex-direction:column;gap:14px}
+.two-col{padding-inline:12px}.dish{padding-inline:12px}
+.mini .show{height:112px;margin:0;border:9px solid var(--shell);border-radius:22px;background:var(--in);overflow:hidden}.mini .show::after{bottom:0}.mini .show{gap:4px}.mini .food{flex:0 1 70px;min-width:0;height:70px}
+.facts{background:var(--ink);color:var(--white);border-radius:12px;padding:14px 20px;display:flex;justify-content:space-between;gap:10px;font-size:15px;line-height:1.4}
+.facts b{display:block;font-size:30px;line-height:1.15;font-weight:900}.facts b span{font-size:16px;font-weight:500}
+.foods ul{margin:8px 0 12px;display:flex;flex-direction:column;gap:6px}.foods li{display:flex;align-items:center;gap:12px;font-size:17px}.foods li b{flex:1;min-width:0;overflow-wrap:anywhere}.foods .food{width:40px;height:40px}
+.steps{display:flex;flex-direction:column;gap:20px}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px}.steps li>b{font-size:34px;line-height:1;font-weight:900}
+.steps p{font-size:18px;line-height:1.6}
+.work{display:flex;flex-direction:column;gap:18px}.work .note{background:var(--ice)}
+.links ul{margin-top:2px}.links a{display:flex;align-items:center;gap:10px;min-height:48px;text-decoration:none}.links b{text-decoration:underline;text-underline-offset:4px}.links span{flex:1;min-width:0;font-size:15px}
+.side>.note{margin:0!important}
+/* 紀錄圖表 */
+.chart h2{font-size:16px}.say:not(form){display:block;font-size:22px;line-height:1.35;font-weight:900;word-break:keep-all;overflow-wrap:anywhere}
+.keys{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:14px}.keys span{display:inline-flex;align-items:center;gap:6px}
+.keys i{width:14px;height:14px;border-radius:4px;background:var(--mid)}.keys .hit{background:var(--ink)}.keys .now{background:var(--yolk)}.keys .goal{height:0;width:18px;border-radius:0;background:none;border-top:2px dashed var(--red)}
+.plot{position:relative;height:190px;margin-top:12px;border-bottom:3px solid var(--ink)}
+.plot .line{position:absolute;left:0;right:0;border-top:2px dashed var(--red)}
+.plot ul,.xs{display:flex;gap:6px}.plot ul{position:absolute;inset:0}
+.plot li,.xs li{flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center}.xs li{display:block;text-align:center;font-size:13px;line-height:1.35;margin-top:6px}.xs b{font-size:14px}
+.plot b{position:relative;width:100%;max-width:58px;border-radius:8px 8px 0 0;background:var(--mid);color:var(--white);text-align:center;font-size:16px;line-height:1.3;padding-top:5px;box-sizing:border-box;min-height:0}
+.plot .hit{background:var(--ink)}.plot .now{background:var(--yolk);color:var(--ink)}
+.plot .low{padding:0;color:var(--ink)}.plot .low>span{position:absolute;left:-6px;right:-6px;bottom:calc(100% + 3px);font-size:14px;font-weight:500}
+.again h2{margin-bottom:10px}.again .chip{max-width:100%;overflow-wrap:anywhere;font-size:15px}
+.day{margin-bottom:26px}.day h2{font-size:20px;font-weight:900;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}.day h2 span{font-size:15px;font-weight:500}
+.days .cell{background:var(--ice)}
+@container app (max-width:359px){.row{grid-template-columns:repeat(3,minmax(0,1fr))}.bar-top>div{padding-left:14px}.bar-top h1{font-size:23px}.corner .btn{padding:0 12px;font-size:15px}.cols,.two-col,.dish{padding-inline:8px}.facts{padding-inline:14px}}
+/* ---------- 電腦版 ---------- */
+@container app (min-width:860px){
+ .frame{background:var(--ice2)}
+ .wideonly{display:inline-flex!important}p.wideonly{display:block!important}span.wideonly{display:inline!important}.phoneonly{display:none!important}
+ .tabs,.foot.phone{display:none}
+ .bar-top{display:block;background:var(--white)}
+ .bar-top>div{max-width:1440px;margin:0 auto;padding:12px 24px;gap:20px;justify-content:flex-start}
+ .bar-top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .logo{display:block!important;font-size:26px;line-height:1.2;font-weight:900}
+ .bar-top nav{display:flex!important;flex:1;gap:2px}.asknav{display:inline-flex!important}
+ .navlink{min-height:44px;border:0;border-radius:22px;background:none;padding:0 14px;font-size:17px;font-weight:700;white-space:nowrap}
+ .navlink[aria-current]{background:var(--ink);color:var(--white)}
+ .corner{gap:6px}.corner .btn{margin:0}
+ .cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);align-items:stretch;gap:18px;max-width:1440px;width:100%;margin:0 auto;padding:22px 24px 30px;flex:1}
+ .fridge{min-width:0;border-radius:28px;padding:14px;gap:14px}
+ .door{display:flex;flex-direction:column;gap:14px;min-width:0;background:var(--shell);border-radius:28px;padding:14px}
+ .inside{border-radius:16px;padding:20px 0 22px;gap:30px}.inside>.estimate{margin-top:auto;padding:0 20px}
+ .drawer{border-radius:16px;padding:10px 0 18px;gap:12px}.drawer>i{width:150px;height:10px}.drawer.none{display:flex}
+ .shelf{display:flex;gap:12px;padding:0 20px}.shelf .name{display:block;flex:none;width:92px;padding-top:32px}.shelf h2{font-size:20px;line-height:1.3}
+ .row{flex:1;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:20px 12px}.unit{max-width:124px;width:100%}
+ .unit .food{width:96px;height:96px}.unit::before,.ghosts::before{top:94px;height:12px}
+ .tag{padding:7px 4px 8px;font-size:15px}.tag b{font-size:18px}.tag .q{display:inline}
+ .expired{margin:0 20px -10px;font-size:16px}
+ .ghosts{height:106px}.ghosts .food{width:96px;height:96px}
+ .drop{margin:0 24px;padding:30px 26px;margin-block:auto}.drop h2{font-size:34px}.drop>p{font-size:18px}.drop>.small{font-size:14px}
+ .drop .acts{flex-direction:row;justify-content:center}.drop .btn{width:auto;align-items:center;padding:0 28px}
+ .today{order:0;padding:18px 22px 20px}.num{font-size:20px}.num b{font-size:52px}
+ .today ul{display:flex;flex-direction:column;gap:5px;margin-top:14px}.today li{display:flex;gap:12px}.today li span:first-child{flex:none;width:46px}.today li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.today li b{flex:none}
+ .today .acts{margin-top:16px}
+ .pane,.how{display:block;flex:1;background:var(--white);border-radius:16px;padding:20px 18px}
+ .pane>h2,.how h2{font-size:24px;line-height:1.3;font-weight:900;margin-bottom:12px}
+ .pane .recipe{background:var(--ice)}.pane .show{margin:28px -18px}
+ /* 內頁滿版 */
+ .page.full>.narrow{max-width:1440px;padding:0 24px 30px}
+ .full .top{padding:20px 0 14px}.full .top h1{font-size:36px}.full .btn.mini{min-height:48px;border-radius:24px;font-size:17px;padding:0 26px}
+ .full>.narrow>.body{padding:0}.full .show{margin-bottom:26px}.page.slim>.narrow{max-width:640px}
+ .card{border-radius:16px;padding:22px 26px}
+ .two-col{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}.stack{gap:18px}
+ .chart h2{font-size:17px}.say:not(form){font-size:28px}.plot{height:270px}.plot ul,.xs{gap:12px}.plot b{font-size:18px;padding-top:7px}.xs li{font-size:15px}.xs b{font-size:15px}
+ .cards{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}.cards .recipe{padding:18px 20px;border-radius:16px}
+ .dish{display:grid;grid-template-columns:310px minmax(0,1fr);grid-template-rows:auto 1fr;gap:18px}
+ .work{grid-column:2;grid-row:1/3;padding:28px 32px;gap:24px}.links{align-self:start}
+ .side{gap:14px}.side .card,.links.card{padding:18px 20px}
+ .mini .show{height:126px;border-width:14px;border-radius:28px;margin:0}
+ .steps{gap:26px}.steps li{grid-template-columns:52px minmax(0,1fr);gap:14px}.steps li>b{font-size:46px}.steps li div b{font-size:20px}.steps p{font-size:22px}
+ .work .note{font-size:17px;padding:14px 18px}
+ .done{display:flex;align-items:center;gap:20px}.done .btn{width:auto;min-height:58px;border-radius:29px;font-size:20px;padding:0 44px;flex:none;align-items:center}
+ .has-dish>.foot{display:none}
+ /* 內頁小卡 */
+ .page.plain{flex:none;width:100%;max-width:640px;margin:26px auto;background:var(--white);border-radius:20px;overflow:clip;padding-top:8px}
+ .page.plain.roomy{max-width:1000px;width:calc(100% - 48px)}.roomy .narrow{max-width:none}
+ .plain .note,.plain .cell{background:var(--ice)}
+ .secs{display:grid;grid-template-columns:1fr 1fr;gap:10px 40px}
+ .plain .foot{border-top:3px solid var(--ice)}
+}
+.chatting .asknav{display:none!important}
+.chatting .work .ask{display:none}
+@media(max-width:899px){.chatting .work .ask{display:flex}}
+@container app (min-width:860px) and (max-width:1000px){.bar-top>div{padding-inline:16px;gap:12px}.navlink{padding:0 11px;font-size:16px}.asknav{padding:0 13px}.cols{padding-inline:16px;gap:14px}.shelf{gap:6px;padding:0 14px}.shelf .name{width:84px}.row{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:18px 8px}.unit .food{width:84px;height:84px}.unit::before{top:82px}.shelf .name{padding-top:22px}.dish{grid-template-columns:270px minmax(0,1fr)}.facts{padding-inline:14px}}

@@ -82,7 +82,7 @@ def F2_冰箱排序_修改_刪除復原(b):
     t = T(b); n = t.names(); order = [next(k for k in ['青江菜','雞胸肉','花椰菜','鴻喜菇','番茄','鮮奶','紅蘿蔔','雞蛋','鮭魚'] if k in x) for x in n]
     assert order == ['青江菜','雞胸肉','花椰菜','鴻喜菇','番茄','鮮奶','紅蘿蔔','雞蛋','鮭魚'] or set(order[4:6]) == {'番茄','鮮奶'}, order
     t.shot('home'); t.click('雞胸肉'); expect(t.p.get_by_role('button', name='常溫', exact=True)).to_be_disabled()
-    t.click('冷凍', exact=True); t.click('儲存'); t.see('修改好了'); assert any('冷凍雞胸肉' in x and '剩 270 天' in x for x in t.names()), t.names()
+    t.click('冷凍', exact=True); t.click('儲存'); t.see('修改好了'); assert '雞胸肉' in t.p.locator('.drawer').inner_text() and '剩 270 天' in t.p.locator('.drawer').inner_text(); t.shot('drawer')
     t.click('花椰菜'); t.click('從冰箱刪除'); t.see('花椰菜移除了'); assert not any('花椰菜' in x for x in t.names()); t.click('復原'); t.p.wait_for_timeout(100); assert any('花椰菜' in x for x in t.names())
     t.click('花椰菜'); t.p.fill('#name', ''); t.click('儲存'); t.see('請輸入食材名稱'); t.p.fill('#name', 'x'); t.p.fill('#expires', ''); t.click('儲存'); t.see('請選一個日期'); return t
 @case
@@ -105,7 +105,7 @@ def F4_禁忌會避開(b):
 @case
 def F4_失敗與上限(b):
     for q, say in [('&recipe=slow&timeout=200', '還沒想好'), ('&recipe=error', '這次沒有推薦成功'), ('&recipe=bad', '這次沒有推薦成功'), ('&recipe=quota', '今天大家的 AI 額度用完了'), ('&recipe=busy', '現在有點塞車'), ('&recipe=empty', '現有食材湊不到 30 克蛋白質')]:
-        t = T(b, q); t.click('讓我煮！'); t.click('20 分鐘'); t.see(say); t.click('返回'); t.see('先吃這些'); assert not t.errs
+        t = T(b, q); t.click('讓我煮！'); t.click('20 分鐘'); t.see(say); t.click('我的冰箱'); t.see('先吃這些'); assert not t.errs
     t = T(b); t.click('讓我煮！')
     for i in range(20): t.click(['10 分鐘', '20 分鐘'][i % 2]); expect(t.p.locator('.recipe').first).to_be_visible()
     t.click('30 分鐘'); t.see('今天的推薦次數用完了'); t.shot('quota'); t.click('回到我的冰箱'); t.see('先吃這些'); return t
@@ -130,15 +130,15 @@ def F0_右上角帳號(b):
     for w, h in [(320, 640), (390, 844), (1280, 900)]:
         t = T(b, w=w, h=h); t.no('demo@example.com'); t.click('你的帳號'); t.see('示範使用者'); t.see('demo@example.com'); t.shot(f'account{w}')
         r = t.p.locator('#menu').bounding_box(); assert r['x'] >= 0 and r['x'] + r['width'] <= w, r
-        t.p.keyboard.press('Escape'); t.no('demo@example.com'); t.click('你的帳號'); t.p.get_by_role('heading', name='我的冰箱').click(); t.no('demo@example.com'); assert not t.errs
+        t.p.keyboard.press('Escape'); t.no('demo@example.com'); t.click('你的帳號'); t.p.locator('.estimate').click(); t.no('demo@example.com'); assert not t.errs
     t.click('你的帳號'); t.click('雞胸肉'); t.see('修改食材'); t.click('返回'); t.click('你的帳號'); t.click('登出'); t.see('用 Google 帳號登入'); return t
 @case
 def F7_聊天室在旁邊(b):
-    t = T(b, w=1280, h=900); expect(t.p.locator('.room')).to_be_visible(); t.shot('chatwide'); r = t.p.locator('.room').bounding_box(); app = t.p.locator('#app').bounding_box(); assert app['x'] + app['width'] <= r['x'] + 1, (app, r)
+    t = T(b, w=1280, h=900); expect(t.p.locator('.room')).to_have_count(0); expect(t.p.locator('.tabs')).to_be_hidden(); t.click('問問冰箱'); expect(t.p.locator('.room')).to_be_visible(); t.shot('chatwide'); r = t.p.locator('.room').bounding_box(); app = t.p.locator('#app').bounding_box(); assert app['x'] + app['width'] <= r['x'] + 1, (app, r)
     t.p.fill('#say', '打到一半'); t.click('20 分鐘'); t.see('蒜香雞胸炒青江菜'); assert t.p.input_value('#say') == '打到一半'
     t.click('蒜香雞胸炒青江菜'); t.see('正在聊：蒜香雞胸炒青江菜'); assert t.p.input_value('#say') == '打到一半'; t.click('怎麼看熟了沒？'); t.see('沒有粉紅色'); t.shot('chatrecipe')
-    t.click('返回'); t.see('先吃這些'); expect(t.p.locator('.talk li')).to_have_count(2)
-    t.click('關閉聊天室'); expect(t.p.locator('.room')).to_have_count(0); t.p.reload(); t.see('先吃這些'); expect(t.p.locator('.fab')).to_be_visible(); return t
+    t.click('我的冰箱'); t.see('先吃這些'); expect(t.p.locator('.talk li')).to_have_count(2)
+    t.click('關閉聊天室'); expect(t.p.locator('.room')).to_have_count(0); t.p.reload(); t.see('先吃這些'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.see('我煮了'); expect(t.p.locator('.room')).to_have_count(0); return t
 @case
 def F7_手機聊天室(b):
     t = T(b); expect(t.p.locator('.room')).to_have_count(0); t.click('問問冰箱'); t.shot('chat0'); t.click('哪些要先吃掉？'); t.see('先用青江菜吧')
@@ -158,30 +158,42 @@ def F9_飲食紀錄(b):
     t = T(b); t.see('今天還沒有紀錄'); t.click('飲食紀錄'); t.see('還沒有紀錄'); t.click('記一筆'); t.click('儲存'); t.see('請輸入吃了什麼')
     t.p.fill('#food', '<i>雞腿便當'); t.p.fill('#protein', '很多'); t.click('儲存'); t.see('蛋白質請填'); assert t.p.input_value('#food') == '<i>雞腿便當'; t.p.fill('#protein', '35'); t.shot('logform'); t.click('儲存'); t.see('記好了'); t.see('共約 35 克蛋白質')
     y = t.p.evaluate("new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei'}).format(Date.now()-864e5)"); t.click('記一筆'); t.p.fill('#food', '豆漿'); t.p.fill('#day', y); t.p.fill('#time', '08:00'); t.click('儲存'); t.see('昨天')
-    t.click('返回'); t.see('今天記了 1 筆，約 35 克蛋白質'); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('我煮了'); t.click('更新冰箱'); t.see('今天記了 2 筆，約 77 克蛋白質')
+    t.click('我的冰箱'); assert t.p.locator('.num').inner_text() == '35 克'; t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('我煮了'); t.click('更新冰箱'); t.see('冰箱更新好了'); assert t.p.locator('.num').inner_text() == '77 克'
     t.click('飲食紀錄'); t.see('用了雞胸肉、青江菜、鴻喜菇'); t.shot('diary'); t.p.reload(); t.see('這週吃完'); t.click('飲食紀錄'); assert t.p.locator('.tl li').count() == 3 and t.p.locator('.tl i').count() == 0
     t.p.locator('.tl .main', has_text='豆漿').click(); t.see('修改紀錄'); t.p.fill('#protein', '7'); t.click('儲存'); t.see('共約 7 克蛋白質'); t.click('刪除豆漿'); t.no('昨天'); t.click('復原'); t.see('昨天'); return t
 @case
 def F10_蛋白質目標(b):
     t = T(b); t.see('今天還沒有紀錄'); t.click('個人設定'); t.p.fill('#avoid', '花生'); t.p.fill('#goal', '很多'); t.click('儲存設定'); t.see('請填 1 到 400'); assert t.p.input_value('#avoid') == '花生'
-    t.p.fill('#goal', '100'); t.shot('goal'); t.click('儲存設定'); t.see('今天 0／100 克蛋白質，還差 100 克')
-    t.click('飲食紀錄'); t.click('記一筆'); t.p.fill('#food', '雞腿便當'); t.p.fill('#protein', '60'); t.click('儲存'); t.click('返回'); t.see('今天 60／100 克蛋白質，還差 40 克'); t.shot('goalhome')
-    t.p.reload(); t.see('還差 40 克'); t.click('飲食紀錄'); t.click('再記一次雞腿便當'); t.click('返回'); t.see('達標了')
-    t.click('個人設定'); assert t.p.input_value('#goal') == '100'; t.p.fill('#goal', ''); t.click('儲存設定'); t.see('今天記了 2 筆'); return t
+    t.p.fill('#goal', '100'); t.shot('goal'); t.click('儲存設定'); t.see('還差 100 克')
+    t.click('飲食紀錄'); t.click('記一筆'); t.p.fill('#food', '雞腿便當'); t.p.fill('#protein', '60'); t.click('儲存'); t.see('先記幾天'); t.click('我的冰箱'); t.see('還差 40 克'); assert t.p.locator('.num').inner_text() == '60／100 克'; t.shot('goalhome')
+    t.p.reload(); t.see('還差 40 克'); t.click('飲食紀錄'); t.click('再記一次雞腿便當'); t.see('記了雞腿便當'); t.click('我的冰箱'); t.see('達標了'); t.click('再記一次雞腿便當'); t.p.wait_for_timeout(100); assert t.p.locator('.num').inner_text() == '180／100 克'; t.click('復原'); t.p.wait_for_timeout(100); assert t.p.locator('.num').inner_text() == '120／100 克'
+    t.click('個人設定'); assert t.p.input_value('#goal') == '100'; t.p.fill('#goal', ''); t.click('儲存設定'); t.see('設定目標'); assert t.p.locator('.num').inner_text() == '120 克'; return t
 @case
 def F11_收藏料理(b):
-    t = T(b); t.click('讓我煮！'); assert t.p.get_by_role('button', name='收藏的料理').count() == 0; t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('收藏', exact=True); t.see('收藏好了'); t.shot('faved')
+    t = T(b); t.click('讓我煮！'); t.click('收藏的料理'); t.see('還沒有收藏'); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('收藏', exact=True); t.see('收藏好了'); t.shot('faved')
     t.p.reload(); t.see('先吃這些'); t.click('讓我煮！'); t.click('收藏的料理'); t.see('食材都有'); t.shot('favs'); t.click('蒜香雞胸炒青江菜'); assert t.p.locator('#fav').get_attribute('aria-pressed') == 'true' and t.p.locator('.steps li').count() == 4; t.see('全熟')
     t.click('我煮了'); assert t.p.locator('.used li').count() == 3; t.click('更新冰箱'); t.see('冰箱更新好了'); assert not any('雞胸肉' in x for x in t.names())
-    t.click('讓我煮！'); t.click('收藏的料理'); t.see('冰箱沒有雞胸肉'); t.click('蒜香雞胸炒青江菜'); t.see('要先買'); t.shot('favlack'); t.click('我煮了'); t.see('只會記到飲食紀錄'); t.click('記到飲食紀錄'); t.see('今天記了 2 筆，約 84 克蛋白質')
+    t.click('讓我煮！'); t.click('收藏的料理'); t.see('冰箱沒有雞胸肉'); t.click('蒜香雞胸炒青江菜'); t.see('要先買'); t.shot('favlack'); t.click('我煮了'); t.see('只會記到飲食紀錄'); t.click('記到飲食紀錄'); t.see('記到飲食紀錄了'); assert t.p.locator('.num').inner_text() == '84 克'
     t.click('個人設定'); t.p.fill('#avoid', '雞胸'); t.click('儲存設定'); t.click('讓我煮！'); t.click('收藏的料理'); t.click('蒜香雞胸炒青江菜'); t.see('這道菜有你不吃的：雞胸')
     t.click('收藏', exact=True); t.see('取消收藏了'); t.click('復原'); t.p.wait_for_timeout(100); assert t.p.locator('#fav').get_attribute('aria-pressed') == 'true'; t.click('收藏', exact=True); t.click('返回'); t.see('還沒有收藏')
-    e = T(b, which='從空冰箱開始'); assert e.p.get_by_role('button', name='收藏的料理').count() == 0; assert not e.errs; return t
+    return t
 @case
 def F12_再記一次(b):
     t = T(b); t.click('飲食紀錄'); t.no('再記一次')
     for n, g in [('<b>乳清', '24'), ('雞腿便當', '35')]: t.click('記一筆'); t.p.fill('#food', n); t.p.fill('#protein', g); t.click('儲存'); t.see('記好了')
     t.click('再記一次<b>乳清'); t.see('記了<b>乳清'); t.see('共約 83 克蛋白質'); assert t.p.locator('.again .chip').first.inner_text().startswith('<b>乳清'); t.shot('again'); t.click('復原'); t.see('共約 59 克蛋白質'); assert t.p.locator('.tl li').count() == 2; return t
+@case
+def F13_分頁切換(b):
+    t = T(b); tabs = t.p.locator('.tabs button'); assert tabs.count() == 5; cur = lambda: t.p.locator('.tabs [aria-current=page]').get_attribute('aria-label')
+    for name, text in [('讓我煮！', '想花幾分鐘？'), ('飲食紀錄', '還沒有紀錄'), ('收藏的料理', '還沒有收藏'), ('我的冰箱', '先吃這些')]: t.click(name); t.see(text); assert cur() == name
+    t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); expect(tabs).to_have_count(0); t.click('返回'); assert cur() == '讓我煮！'
+    a = t.p.locator('.tabs').bounding_box(); assert a['y'] + a['height'] <= 845, a; return t
+@case
+def F1_電腦版拖照片進來(b):
+    t = T(b, w=1280, h=900, which='從空冰箱開始'); t.see('把買菜的照片拖進來'); t.see('不要拍到人或發票'); t.shot('emptywide')
+    import base64; data = base64.b64encode(open(PHOTO, 'rb').read()).decode()
+    drop = lambda: t.p.evaluate('''async d=>{const b=await (await fetch('data:image/png;base64,'+d)).blob();const x=new DataTransfer();x.items.add(new File([b],'a.png',{type:'image/png'}));for(const n of ['dragover','drop'])document.body.dispatchEvent(new DragEvent(n,{dataTransfer:x,bubbles:true,cancelable:true}))}''', data)
+    drop(); t.see('看到 5 樣食材'); t.click('加入冰箱'); t.see('加入了 5 樣食材'); t.shot('homewide'); drop(); t.p.wait_for_timeout(200); t.see('先吃這些'); return t
 @case
 def F8_影片和食譜連結(b):
     t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); a = t.p.locator('.links a'); assert a.count() == 3
@@ -195,11 +207,11 @@ def 輸入的文字不會變成程式碼(b):
     t = T(b); t.click('番茄'); t.p.fill('#name', '<img src=x onerror=alert(1)>'); t.click('儲存'); t.see('<img src=x'); assert t.p.locator('#app img').count() == 0; return t
 @case
 def 版面_手機到電腦都不會超出(b):
-    for w, h in [(320, 640), (390, 844), (768, 1024), (1280, 900)]:
+    for w, h in [(320, 640), (390, 844), (768, 1024), (905, 700), (1280, 900)]:
         t = T(b, w=w, h=h)
         chk = lambda n: (t.p.evaluate('document.documentElement.scrollWidth') <= w) or (_ for _ in ()).throw(AssertionError(f'{n} 在 {w}px 超出'))
-        chk('首頁'); t.shot(f'home{w}'); t.click('飲食紀錄'); chk('紀錄'); t.click('返回'); t.click('個人設定'); chk('設定'); t.click('返回'); t.click('飲食紀錄'); t.click('記一筆'); chk('記一筆'); t.click('返回'); t.click('返回'); t.see('先吃這些')
-        if w >= 900: t.click('20 分鐘'); t.see('蒜香雞胸'); t.shot('desktop'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.click('收藏', exact=True); t.shot('desktop-recipe'); t.click('返回'); t.click('收藏的料理'); chk('收藏'); t.shot('desktop-favs'); t.click('蒜香雞胸'); t.click('返回'); t.see('收藏的料理'); t.click('返回'); t.see('先吃這些')
+        chk('首頁'); t.shot(f'home{w}'); t.click('飲食紀錄'); chk('紀錄'); t.shot(f'diary{w}'); t.click('我的冰箱'); t.click('個人設定'); chk('設定'); t.click('返回'); t.click('飲食紀錄'); t.click('記一筆'); chk('記一筆'); t.click('返回'); t.click('我的冰箱'); t.see('先吃這些')
+        if w >= 900: t.click('20 分鐘'); t.see('蒜香雞胸'); t.shot('desktop'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.click('收藏', exact=True); t.shot('desktop-recipe'); t.click('我的冰箱'); t.click('收藏的料理'); chk('收藏'); t.shot('desktop-favs'); t.click('蒜香雞胸'); t.click('返回'); t.see('食材都有'); t.click('我的冰箱'); t.see('先吃這些')
         else:
             t.click('讓我煮！'); t.click('20 分鐘'); t.see('蒜香雞胸'); chk('料理'); t.click('蒜香雞胸'); chk('步驟'); t.click('我煮了'); chk('煮好'); t.shot(f'cooked{w}')
         assert not t.errs

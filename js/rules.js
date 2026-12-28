@@ -129,9 +129,9 @@ export function recipeRequest(items, settings, minutes, exclude = [], t = today(
 export function searchLinks(name, foods = []) {
   const main = foods.slice(0, 2), q = encodeURIComponent(main.join(' ') || name);
   return [
-    { label: 'YouTube 影片', hint: '看別人怎麼煮', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} 做法`)}` },
-    { label: '愛料理食譜', hint: main.length ? `搜尋${main.join('、')}` : '台灣網友的做法', url: `https://icook.tw/search/${q}` },
-    { label: 'Google 搜尋', hint: '更多食譜和文章', url: `https://www.google.com/search?q=${encodeURIComponent(`${name} 食譜`)}` },
+    { label: 'YouTube', hint: '影片', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} 做法`)}` },
+    { label: '愛料理', hint: main.length ? main.join('、') : '台灣網友的做法', url: `https://icook.tw/search/${q}` },
+    { label: 'Google', hint: '更多食譜', url: `https://www.google.com/search?q=${encodeURIComponent(`${name} 食譜`)}` },
   ];
 }
 
@@ -173,8 +173,12 @@ export function readGoal(v) {
   const n = num(v, MAX_GOAL);
   return Number.isNaN(n) || n === 0 ? { error: `請填 1 到 ${MAX_GOAL} 的數字，或留空。` } : { goal: n };
 }
-export function goalText(eaten, goal, unknown = 0) {
-  return `今天 ${eaten}／${goal} 克蛋白質，${eaten >= goal ? '達標了' : `還差 ${goal - eaten} 克`}${unknown ? `（${unknown} 筆沒填）` : ''}`;
+// 最近七天（最後一天是今天）。平均只算有填克數的日子，今天還沒過完所以不算。
+export function weekStats(logs, goal, t = today()) {
+  const by = new Map(groupLogs(logs).map((d) => [d.date, d]));
+  const days = Array.from({ length: 7 }, (_, n) => { const date = addDays(t, n - 6); return { date, protein: by.get(date)?.protein ?? 0, label: n === 6 ? '今天' : `週${'日一二三四五六'[new Date(toUTC(date)).getUTCDay()]}` }; });
+  const past = days.slice(0, 6).filter((d) => d.protein > 0);
+  return { days, counted: past.length, avg: past.length ? Math.round(past.reduce((n, d) => n + d.protein, 0) / past.length) : 0, hit: goal ? past.filter((d) => d.protein >= goal).length : 0 };
 }
 // 常吃的東西：從自己記的外食整理，記過越多次排越前面，數字用最近一次的
 export function usuals(logs) {

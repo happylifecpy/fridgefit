@@ -93,7 +93,10 @@ test('飲食紀錄：檢查欄位、台灣時間、每天加總', () => {
 test('蛋白質目標：可以留空，亂填會擋', () => {
   assert.equal(R.readGoal('').goal, null); assert.equal(R.readGoal(null).goal, null); assert.equal(R.readGoal(' 120 ').goal, 120);
   for (const x of ['0', '-5', '401', '很多']) assert.ok(R.readGoal(x).error, x);
-  assert.equal(R.goalText(81, 120), '今天 81／120 克蛋白質，還差 39 克'); assert.equal(R.goalText(125, 120, 1), '今天 125／120 克蛋白質，達標了（1 筆沒填）');
+  const l = (date, protein) => ({ date, at: Date.parse(`${date}T12:00:00+08:00`), protein, kind: 'ate', name: 'x' });
+  const w = R.weekStats([l(T, 50), l('2026-12-27', 100), l('2026-12-27', 30), l('2026-12-25', 80), l('2026-12-24', null), l('2026-12-21', 500)], 120, T);
+  assert.deepEqual(w.days.map((d) => d.protein), [0, 0, 0, 80, 0, 130, 50]); assert.equal(w.days[0].date, '2026-12-22'); assert.equal(w.days[5].label, '週日'); assert.equal(w.days[6].label, '今天');
+  assert.deepEqual([w.counted, w.avg, w.hit], [2, 105, 1]); assert.equal(R.weekStats([], null, T).avg, 0);
 });
 test('再記一次：次數多的在前、數字用最近的、不含自己煮的', () => {
   const l = (name, at, protein, kind = 'ate') => ({ name, at, protein, kcal: null, kind });
