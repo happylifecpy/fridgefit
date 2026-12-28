@@ -131,6 +131,24 @@ export function searchLinks(name) {
   ];
 }
 
+/* ---------- AI 錯誤 ---------- */
+// quota = 整天的額度用完；busy = 只是太多人用（每分鐘 15 次）或 Google 忙不過來，等一下就好
+export function aiErrorKind(e) {
+  const all = `${e?.code ?? ''} ${e?.message ?? ''} ${JSON.stringify(e?.customErrorData ?? '')}`;
+  if (/per ?day/i.test(all)) return 'quota';
+  if (/\b(429|500|502|503|504)\b|resource.?exhausted|quota|overloaded|high demand|unavailable/i.test(all)) return 'busy';
+  return 'other';
+}
+export async function withRetry(fn, waits = [2000, 5000], sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) {
+      const kind = aiErrorKind(e);
+      if (kind !== 'busy' || i >= waits.length) throw kind === 'other' ? e : Object.assign(new Error(kind), { code: kind });
+      await sleep(waits[i]);
+    }
+  }
+}
+
 /* ---------- 飲食紀錄 ---------- */
 const twTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export const clock = (ms) => twTime.format(new Date(ms));

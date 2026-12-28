@@ -63,7 +63,7 @@ def F1_辨識失敗時內容不會消失(b):
     t.click('手動新增'); t.see('豆漿'); return t
 @case
 def F1_辨識逾時_空白_格式錯誤_額度(b):
-    for q, say in [('&photo=slow&timeout=200', '還沒辨識完成'), ('&photo=empty', '照片裡沒有看到食材'), ('&photo=bad', '這次沒有辨識成功'), ('&photo=quota', '今天大家的 AI 額度用完了')]:
+    for q, say in [('&photo=slow&timeout=200', '還沒辨識完成'), ('&photo=empty', '照片裡沒有看到食材'), ('&photo=bad', '這次沒有辨識成功'), ('&photo=quota', '今天大家的 AI 額度用完了'), ('&photo=busy', '現在有點塞車')]:
         t = T(b, q); t.click('加入食材'); t.upload(); t.see(say)
         if 'slow' in q: t.shot('timeout')
         assert not t.errs
@@ -104,7 +104,7 @@ def F4_禁忌會避開(b):
     t = T(b); t.click('個人設定'); t.p.fill('#avoid', '雞胸、蛋'); t.click('儲存設定'); t.click('讓我煮！'); t.click('30 分鐘'); t.see('香煎鮭魚'); txt = t.p.locator('.cook').inner_text(); assert '雞' not in txt and '蛋番茄' not in txt, txt; return t
 @case
 def F4_失敗與上限(b):
-    for q, say in [('&recipe=slow&timeout=200', '還沒想好'), ('&recipe=error', '這次沒有推薦成功'), ('&recipe=bad', '這次沒有推薦成功'), ('&recipe=quota', '今天大家的 AI 額度用完了'), ('&recipe=empty', '現有食材湊不到 30 克蛋白質')]:
+    for q, say in [('&recipe=slow&timeout=200', '還沒想好'), ('&recipe=error', '這次沒有推薦成功'), ('&recipe=bad', '這次沒有推薦成功'), ('&recipe=quota', '今天大家的 AI 額度用完了'), ('&recipe=busy', '現在有點塞車'), ('&recipe=empty', '現有食材湊不到 30 克蛋白質')]:
         t = T(b, q); t.click('讓我煮！'); t.click('20 分鐘'); t.see(say); t.click('返回'); t.see('先吃這些'); assert not t.errs
     t = T(b); t.click('讓我煮！')
     for i in range(20): t.click(['10 分鐘', '20 分鐘'][i % 2]); expect(t.p.locator('.recipe').first).to_be_visible()

@@ -104,6 +104,7 @@ async function scan() {
   } catch (e) {
     console.warn('scan', e.code ?? e.message);
     if (e.code === 'quota') fail('今天大家的 AI 額度用完了', '這是所有人共用的免費額度，明天會恢復。今天可以先手動新增。', false);
+    else if (e.code === 'busy') fail('現在有點塞車', '同時太多人在用 AI。照片還在，等一分鐘再試，或先手動新增。', true, left);
     else if (e.code === 'timeout') fail(`等了 ${CONFIG.timeouts.photo / 1000} 秒，還沒辨識完成`, '照片還在，可以再試一次。趕時間的話，先手動新增也行。', true, left);
     else fail('這次沒有辨識成功', '照片還在，可以再試一次，或先手動新增。', true, left);
   }
@@ -137,6 +138,7 @@ async function recommend(minutes, more = false) {
   } catch (e) {
     console.warn('recipe', e.code ?? e.message);
     if (e.code === 'quota') fail('今天大家的 AI 額度用完了', '這是所有人共用的免費額度，明天會恢復。冰箱清單還是可以照常使用。', '回到我的冰箱', 'home');
+    else if (e.code === 'busy') fail('現在有點塞車', '同時太多人在用 AI，等一分鐘再試通常就好。', '再試一次', 'retry-cook');
     else if (e.code === 'timeout') fail(`等了 ${CONFIG.timeouts.recipe / 1000} 秒，還沒想好`, '可能是現在比較多人用。再試一次看看。', '再試一次', 'retry-cook');
     else fail('這次沒有推薦成功', '冰箱清單沒有受影響。再試一次看看。', '再試一次', 'retry-cook');
   }
@@ -157,7 +159,7 @@ async function answer() { // 最後一則是使用者的問題，還沒有回答
   } catch (e) {
     console.warn('chat', e.code ?? e.message);
     if (e.code === 'quota') set({ state: 'idle', error: '今天大家的 AI 額度用完了，明天會恢復。' });
-    else set({ state: 'idle', error: e.code === 'timeout' ? '等太久了，還沒有回答。' : '這次沒有回答成功。', canRetry: true });
+    else set({ state: 'idle', error: e.code === 'busy' ? '現在有點塞車，等一分鐘再試。' : e.code === 'timeout' ? '等太久了，還沒有回答。' : '這次沒有回答成功。', canRetry: true });
   }
 }
 function ask(text) {

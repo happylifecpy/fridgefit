@@ -67,6 +67,17 @@ test('聊天：過期食材分開、帶上禁忌和料理、回答去掉 Markdow
   assert.equal(c.fridge[0].status, '快過期，先吃'); assert.deepEqual(c.avoid, ['花生']); assert.equal(c.currentRecipe.name, 'A');
   assert.equal(R.cleanReply('## 標題\n**粗體**\n- 一'), '標題\n粗體\n・一');
 });
+test('AI 塞車會自動重試，整天用完不重試', async () => {
+  const err = (m, d) => Object.assign(new Error(m), { customErrorData: d });
+  assert.equal(R.aiErrorKind(err('[429 ] Resource has been exhausted')), 'busy'); assert.equal(R.aiErrorKind(err('[503 ] The model is overloaded')), 'busy');
+  assert.equal(R.aiErrorKind(err('[429 ] quota', { errorDetails: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] })), 'quota');
+  assert.equal(R.aiErrorKind(err('[429 ] quota', { errorDetails: [{ violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] }] })), 'busy');
+  assert.equal(R.aiErrorKind(err('[403 ] App Check')), 'other');
+  const waits = []; let n = 0; const nap = async (ms) => { waits.push(ms); };
+  assert.equal(await R.withRetry(async () => { if (++n < 3) throw err('[503 ]'); return 'ok'; }, [1, 2], nap), 'ok'); assert.deepEqual(waits, [1, 2]);
+  await assert.rejects(R.withRetry(async () => { throw err('[429 ]'); }, [1], nap), { code: 'busy' });
+  n = 0; await assert.rejects(R.withRetry(async () => { n++; throw err('PerDay'); }, [1], nap), { code: 'quota' }); assert.equal(n, 1);
+});
 test('飲食紀錄：檢查欄位、台灣時間、每天加總', () => {
   const now = Date.parse('2026-12-28T20:00:00+08:00'), f = { name: ' 雞腿便當 ', date: T, time: '12:30', protein: '35', kcal: '' };
   const { log } = R.makeLog(f, now);

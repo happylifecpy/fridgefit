@@ -57,6 +57,7 @@ async function fake(kind, make) {
   if (f === 'slow') await wait(6e5);
   await wait(delay);
   if (f === 'error') throw new Error('ai-failed');
+  if (f === 'busy') throw Object.assign(new Error('busy'), { code: 'busy' });
   if (f === 'quota') throw Object.assign(new Error('quota'), { code: 'quota' });
   if (f === 'bad') return '{"oops":';
   if (f === 'empty') return kind === 'photo' ? { items: [] } : { recipes: [], suggestion: '' };

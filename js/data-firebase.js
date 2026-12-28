@@ -1,6 +1,6 @@
 // 正式資料版：介面和 data-mock.js 完全相同。
 import { CONFIG } from './config.js';
-import { today, DEFAULT_SETTINGS } from './rules.js';
+import { today, withRetry, DEFAULT_SETTINGS } from './rules.js';
 import { photoPrompt, photoSchema, recipePrompt, recipeSchema, chatSystem } from './ai.js';
 import * as F from '../vendor/firebase.js';
 
@@ -18,7 +18,6 @@ const fridge = () => F.doc(fs, 'fridges', me());
 const item = (id) => F.doc(fs, 'fridges', me(), 'items', id);
 const log = (id) => F.doc(fs, 'users', me(), 'cookLogs', id);
 const usage = () => F.doc(fs, 'users', me(), 'usage', today());
-const quota = (e) => (/429|quota|resource.?exhausted/i.test(`${e?.code} ${e?.message}`) ? Object.assign(new Error('quota'), { code: 'quota' }) : e);
 
 export const db = {
   demo: false,
@@ -56,20 +55,10 @@ export const db = {
     await F.setDoc(usage(), { ...u, [kind]: u[kind] + 1 });
     return true;
   },
-  async aiPhoto(base64) {
-    try {
-      const r = await model(photoSchema, 0.1, CONFIG.timeouts.photo).generateContent([{ inlineData: { data: base64, mimeType: 'image/jpeg' } }, { text: photoPrompt }]);
-      return r.response.text();
-    } catch (e) { throw quota(e); }
-  },
-  async aiChat(ctx, history) {
-    try {
-      const m = F.getGenerativeModel(ai, { model: CONFIG.model, systemInstruction: chatSystem(ctx), generationConfig: { temperature: 0.7 } }, { timeout: CONFIG.timeouts.chat });
-      return (await m.generateContent({ contents: history.map((x) => ({ role: x.role, parts: [{ text: x.text }] })) })).response.text();
-    } catch (e) { throw quota(e); }
-  },
-  async aiRecipes(payload) {
-    try { return (await model(recipeSchema, 0.8, CONFIG.timeouts.recipe).generateContent(recipePrompt(payload))).response.text(); }
-    catch (e) { throw quota(e); }
-  },
+  aiPhoto: (base64) => withRetry(async () => (await model(photoSchema, 0.1, CONFIG.timeouts.photo).generateContent([{ inlineData: { data: base64, mimeType: 'image/jpeg' } }, { text: photoPrompt }])).response.text()),
+  aiRecipes: (payload) => withRetry(async () => (await model(recipeSchema, 0.8, CONFIG.timeouts.recipe).generateContent(recipePrompt(payload))).response.text()),
+  aiChat: (ctx, history) => withRetry(async () => {
+    const m = F.getGenerativeModel(ai, { model: CONFIG.model, systemInstruction: chatSystem(ctx), generationConfig: { temperature: 0.7 } }, { timeout: CONFIG.timeouts.chat });
+    return (await m.generateContent({ contents: history.map((x) => ({ role: x.role, parts: [{ text: x.text }] })) })).response.text();
+  }),
 };
