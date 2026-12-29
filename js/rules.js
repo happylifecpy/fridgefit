@@ -133,6 +133,35 @@ export function parsePhoto(raw, t = today()) {
   });
 }
 
+/* ---------- 沒煮熟會中毒的蔬菜 ---------- */
+// mins：至少滾煮或蒸多久；need：整道菜至少要有多少時間，不夠就不拿來推薦。
+// 不能只靠 AI 記得：它寫過「四季豆直接炒 4 分鐘」。
+export const MUST_COOK = [
+  { re: /四季豆|敏豆|菜豆|豇豆|長豆|豆角|醜豆|粉豆|扁豆|刀豆|皇帝豆|萊豆/, mins: 10, need: 20, sign: '整根變軟、顏色變暗、沒有生豆味' },
+  { re: /花豆|腰豆|大紅豆/, mins: 30, need: 60, sign: '完全鬆軟，沒有硬心', first: '乾豆要先泡水 5 小時以上，倒掉泡豆水，換新的水。' },
+  { re: /竹筍|冬筍|春筍/, mins: 30, need: 45, sign: '筷子能輕鬆刺到中心，沒有苦麻味' },
+  { re: /樹薯|木薯(?!粉)/, mins: 30, need: 45, sign: '中心完全鬆軟', first: '一定要去皮。' },
+  { re: /芋頭/, mins: 20, need: 30, sign: '筷子能輕鬆刺穿' },
+  { re: /金針(?!菇)/, mins: 10, need: 20, sign: '整朵軟透', first: '新鮮金針花先泡水，倒掉泡過的水。' },
+];
+const READY = /罐|熟|即食|粉$/; // 罐頭、已經煮熟的不用再滾一次
+export const mustCook = (name, cat) => (cat === 'leftover' || cat === 'deli' || READY.test(name) ? null : MUST_COOK.find((m) => m.re.test(name)) ?? null);
+const mustText = (name, m) => `${name}：${m.first ?? ''}要先滾煮至少 ${m.mins} 分鐘，到${m.sign}，才能拿去炒或吃。沒煮熟可能會吐、肚子痛、拉肚子。`;
+const longest = (s) => Math.max(0, ...[...s.matchAll(/(\d+)\s*分鐘/g)].map((x) => Number(x[1])));
+// 步驟裡有沒有真的把它煮熟：同一步提到它、用滾煮或蒸的方式，而且時間夠
+const isCooked = (steps, name, m) => steps.some((s) => { const x = `${s.title} ${s.text}`; return (x.includes(name) || m.re.test(x)) && /滾|沸|水煮|燉|滷|蒸|電鍋|壓力鍋/.test(x) && longest(x) >= m.mins; });
+// AI 沒寫的話由程式補一步，放在切完之後。回傳補好的步驟和多花的時間
+export function addPrecook(steps, uses) {
+  let out = steps, extra = 0;
+  for (const u of uses) {
+    const m = mustCook(u.name, u.cat); if (!m || isCooked(out, u.name, m)) continue;
+    const step = { title: `滾水，${m.mins} 分鐘`, text: `${m.first ?? ''}煮一鍋水，水滾後放${u.name}，滾煮 ${m.mins} 分鐘，到${m.sign}，撈起瀝乾，後面的步驟再放。` };
+    const at = /切|洗|備|退冰|醃/.test(out[0]?.title ?? '') ? 1 : 0;
+    out = [...out.slice(0, at), step, ...out.slice(at)]; extra += m.mins;
+  }
+  return { steps: out, extra };
+}
+
 /* ---------- 推薦料理 ---------- */
 export const splitAvoid = (s) => String(s ?? '').split(/[、，,;；\s]+/).map((x) => x.trim()).filter(Boolean);
 export const hitsAvoid = (str, avoid) => avoid.some((a) => String(str).toLowerCase().includes(a.toLowerCase()));
@@ -143,13 +172,15 @@ export function usableItems(items, settings, t = today()) {
 }
 
 export function recipeRequest(items, settings, minutes, exclude = [], t = today(), meal = '晚餐') {
-  const list = usableItems(items, settings, t).sort((a, b) => a.expires.localeCompare(b.expires));
+  const usable = usableItems(items, settings, t).sort((a, b) => a.expires.localeCompare(b.expires));
+  const short = (i) => (mustCook(i.name, i.cat)?.need ?? 0) > minutes; // 時間不夠煮熟的，這次不用
+  const list = usable.filter((i) => !short(i)), skipped = usable.filter(short).map((i) => i.name);
   const ids = new Map();
   const ingredients = list.map((i, n) => {
     ids.set(`i${n + 1}`, i.id);
-    return { id: `i${n + 1}`, name: i.name, amount: i.partial ? `${i.qty || ''}（剩一些）` : i.qty, category: CATS[i.cat].label, storage: LOCS[i.loc], daysLeft: daysLeft(i, t) };
+    return { id: `i${n + 1}`, name: i.name, amount: i.partial ? `${i.qty || ''}（剩一些）` : i.qty, category: CATS[i.cat].label, storage: LOCS[i.loc], daysLeft: daysLeft(i, t), ...(mustCook(i.name, i.cat) && { mustCook: mustText(i.name, mustCook(i.name, i.cat)) }) };
   });
-  return { ids, payload: { meal, minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
+  return { ids, skipped, payload: { meal, minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
 }
 
 // 用搜尋連結，不讓 AI 給網址，避免出現不存在的假連結。
@@ -232,7 +263,8 @@ export function fromFav(f, items, settings, t = today()) {
   const ids = f.uses.map((u) => take((i) => i.name === u.name)); // 名字完全一樣的先配對
   const uses = f.uses.map((u, n) => ({ ...u, id: ids[n] ?? take((i) => i.cat === u.cat && (i.name.includes(u.name) || u.name.includes(i.name))) }));
   const avoid = splitAvoid(settings.avoid), all = [f.name, ...f.uses.map((u) => u.name), ...f.steps.map((x) => `${x.title} ${x.text}`)].join(' ');
-  return { ...f, ...nutsOf(f.uses[0]?.extra, EXTRA), minutes: f.minutes ?? f.uses[0]?.total ?? 30, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat)) };
+  const safe = addPrecook(f.steps, f.uses); // 以前存的做法也要補
+  return { ...f, ...nutsOf(f.uses[0]?.extra, EXTRA), steps: safe.steps, minutes: (f.minutes ?? f.uses[0]?.total ?? 30) + safe.extra, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat), f.uses) };
 }
 // 煮好的紀錄會連做法一起存，之後才能從紀錄收藏。和收藏用同一個 id，才知道收藏過了沒。
 export const cookLog = (r, now = Date.now()) => ({ id: newId(), kind: 'cook', date: today(new Date(now)), at: now, name: r.name, ...nutsOf(r), used: r.uses.map((u) => u.name), recipe: toFav(r, now) });
@@ -293,9 +325,10 @@ export function chatContext(items, settings, recipe, logs = [], t = today()) {
 export const cleanReply = (s) => String(s ?? '').replace(/\*\*|__|`/g, '').replace(/^#{1,6}\s*/gm, '').replace(/^\s*[*-]\s+/gm, '・').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
 
 // 熟度提醒固定由程式寫，不靠 AI 記得。
-export function doneness(cats) {
+export function doneness(cats, uses = []) {
   const has = (...c) => c.some((x) => cats.includes(x));
   return [
+    ...uses.filter((u) => mustCook(u.name, u.cat)).map((u) => mustText(u.name, mustCook(u.name, u.cat))),
     has('poultry') && '雞肉和禽肉：切開最厚的地方，沒有粉紅色、流出的肉汁是清的，才算熟。',
     has('ground', 'meat') && '豬肉和絞肉：切開中間沒有粉紅色，才算熟。',
     has('fish') && '魚：肉變成不透明，用筷子能輕鬆剝開，才算熟。',
@@ -327,13 +360,15 @@ export function checkRecipes(raw, { ids, payload }, items, t = today()) {
       && !hitsAvoid([name, ...steps.map((s) => `${s.title} ${s.text}`), ...uses.map((u) => byId.get(ids.get(u.id))?.name)].join(' '), payload.avoid);
     if (!good) { rejected++; continue; }
     if (Number(r.protein) < MIN_PROTEIN) { low++; continue; }
-    seen.add(name);
     const used = [...new Map(uses.map((u) => { const i = byId.get(ids.get(u.id)); return [i.id, { id: i.id, name: i.name, cat: i.cat, amount: text(u.amount, 20) }]; })).values()];
+    const safe = addPrecook(steps.map((s) => ({ title: text(s.title, 30), text: text(s.text, 200) })), used), total = Math.round(r.minutes) + safe.extra;
+    if (total > payload.minutes) { rejected++; continue; } // 補上煮熟的時間就超過，整道不用
+    seen.add(name);
     ok.push({
-      name, minutes: Math.round(r.minutes), ...readNuts(r), uses: used, seasonings,
-      steps: steps.map((s) => ({ title: text(s.title, 30), text: text(s.text, 200) })),
+      name, minutes: total, ...readNuts(r), uses: used, seasonings,
+      steps: safe.steps,
       soon: used.filter((u) => daysLeft(byId.get(u.id), t) <= SOON_DAYS).map((u) => u.name),
-      raw: doneness(used.map((u) => byId.get(u.id).cat)),
+      raw: doneness(used.map((u) => u.cat), used),
     });
   }
   ok.sort((a, b) => b.soon.length - a.soon.length);

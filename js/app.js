@@ -139,7 +139,7 @@ async function recommend(more = false) {
     if (!(await db.bumpUsage('recipe'))) return fail('今天的推薦次數用完了', `每人每天可以推薦 ${CONFIG.limits.recipe} 次，明天會重新計算。冰箱清單還是可以照常查看和修改。`, '回到我的冰箱', 'home');
     const raw = await withTimeout(db.aiRecipes(req.payload), limitMs('recipe'));
     const out = R.checkRecipes(raw, req, s.items);
-    if (out.recipes.length) return set({ state: 'ok', recipes: out.recipes });
+    if (out.recipes.length) return set({ state: 'ok', recipes: out.recipes, skipped: req.skipped });
     if (out.low && more) return fail('想不到更多道了', '用現有食材能煮的都推薦過了。換一個時間，或加入新的食材再試。', '重新推薦', 'retry-cook');
     if (out.low) return fail(`現有食材湊不到 ${R.MIN_PROTEIN} 克蛋白質`, `在 ${minutes} 分鐘內，用現有的食材和廚具煮不出來。${out.suggestion && !R.hitsAvoid(out.suggestion, R.splitAvoid(s.settings.avoid)) ? `可以加一樣試試，例如${out.suggestion}。` : '可以換長一點的時間，或加入肉、魚、蛋、豆腐。'}`, '加入食材', 'add');
     fail('這次的料理不太適合', 'AI 想的料理用到你沒有的東西，或超過時間，所以沒有顯示。再試一次通常就好。', '再試一次', 'retry-cook');

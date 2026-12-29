@@ -232,6 +232,11 @@ def F1_電腦版拖照片進來(b):
     drop = lambda: t.p.evaluate('''async d=>{const b=await (await fetch('data:image/png;base64,'+d)).blob();const x=new DataTransfer();x.items.add(new File([b],'a.png',{type:'image/png'}));for(const n of ['dragover','drop'])document.body.dispatchEvent(new DragEvent(n,{dataTransfer:x,bubbles:true,cancelable:true}))}''', data)
     drop(); t.see('看到 5 樣食材'); t.click('加入冰箱'); t.see('加入了 5 樣食材'); t.shot('homewide'); drop(); t.p.wait_for_timeout(200); t.see('先吃這些'); return t
 @case
+def F4_四季豆一定先煮熟(b):
+    t = T(b); t.click('加入食材'); t.click('不拍照，手動新增'); t.p.fill('#name', '四季豆'); t.p.select_option('#cat', 'vegetable'); t.click('儲存'); t.click('加入冰箱'); t.see('加入了'); t.click('讓我煮！')
+    t.click('15 分鐘'); t.p.wait_for_timeout(200); t.click('20 分鐘'); t.see('蒜香雞胸'); t.no('四季豆炒雞胸'); t.think(30); t.click('四季豆炒雞胸'); s = t.p.locator('.steps').inner_text(); assert '滾水，10 分鐘' in s and s.index('滾煮 10 分鐘') < s.index('加入四季豆拌炒'), s; t.see('四季豆：要先滾煮至少 10 分鐘'); t.shot('bean'); t.click('返回')
+    t.think(10); t.see('四季豆要先煮透才安全'); return t
+@case
 def F4_早午晚餐和時間(b):
     t = T(b); t.click('讓我煮！'); plan = lambda: t.p.evaluate("import('./js/data-mock.js').then(m=>m.db.lastPlan)"); on = lambda: t.p.locator('.planner .seg [aria-pressed=true]').inner_text()
     assert on() in ('早餐', '午餐', '晚餐') and t.p.locator('#minsText').inner_text() == '20 分鐘'; t.click('早餐'); assert on() == '早餐'; assert t.p.locator('.recipe').count() == 0

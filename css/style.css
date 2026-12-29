@@ -116,6 +116,7 @@ h1:focus{outline:none}
 .tl .ate::before{background:var(--white)}
 .kind{display:inline-block;margin-right:8px;font-size:14px}
 /* 目標、收藏、再記一次 */
+.skip{margin-bottom:12px}
 .goal{display:flex;align-items:center;gap:10px}.goal .in{width:130px}
 .top h1{flex:1;min-width:0}
 .favbtn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 11px;border:2px solid var(--ink);border-radius:22px;background:var(--white);font-size:16px;font-weight:700}

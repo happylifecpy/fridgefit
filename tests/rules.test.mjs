@@ -152,6 +152,22 @@ test('五項營養：存得下、讀得回、舊資料不會壞', () => {
   const g = R.groupLogs([{ ...l, date: T }, { ...l, id: 'b', date: T, fat: null }])[0]; assert.equal(g.fat, 10); assert.equal(g.kcal, 660); assert.equal(g.partial, 1);
   assert.equal(R.weekStats([{ ...l, date: T }], null, T, 'fiber').days[6].value, 3);
 });
+test('四季豆這類沒煮熟會中毒的：AI 忘了寫，程式會補；時間不夠就不用', () => {
+  const items = [mk('雞胸肉', 'poultry', 'fridge'), mk('四季豆', 'vegetable', 'fridge')], ing = [{ id: 'i1', amount: '1' }, { id: 'i2', amount: '1' }];
+  // 使用者實際收到的錯誤食譜
+  const bad = [['切', '將雞胸肉切成薄片，四季豆與玉米筍切段。'], ['中火，6 分鐘', '放入雞胸肉片煎至兩面金黃。'], ['中小火，4 分鐘', '加入四季豆段拌炒。'], ['中小火，2 分鐘', '蓋上鍋蓋悶煮，直到四季豆變軟。']].map(([title, text]) => ({ title, text }));
+  const go = (steps, min, minutes) => run(items, rec({ ingredients: ing, steps, minutes }), S, min).recipes[0];
+  const r = go(bad, 30, 14); assert.equal(r.steps.length, 5); assert.match(r.steps[1].title, /滾水，10 分鐘/); assert.match(r.steps[1].text, /四季豆/); assert.equal(r.minutes, 24); assert.match(r.raw[0], /四季豆：要先滾煮至少 10 分鐘/);
+  assert.equal(go(bad, 20, 14), undefined); // 補上就超時，整道不用
+  const good = [bad[0], { title: '滾水，10 分鐘', text: '四季豆滾煮到變軟，瀝乾。' }, bad[1]]; assert.equal(go(good, 30, 25).steps.length, 3); assert.equal(go(good, 30, 25).minutes, 25);
+  assert.equal(go([bad[0], { title: '滾水，2 分鐘', text: '四季豆汆燙。' }, bad[1]], 30, 14).steps.length, 4); assert.equal(go([bad[0], { title: '大火，10 分鐘', text: '四季豆快炒。' }], 30, 14).steps.length, 3);
+  const q = R.recipeRequest(items, S, 15, [], T); assert.deepEqual(q.skipped, ['四季豆']); assert.deepEqual(q.payload.ingredients.map((i) => i.name), ['雞胸肉']); assert.match(R.recipeRequest(items, S, 30, [], T).payload.ingredients.find((i) => i.name === '四季豆').mustCook, /10 分鐘/);
+  for (const n of ['蘆筍', '玉米筍', '金針菇', '毛豆', '花豆罐頭', '荷蘭豆', '木薯粉', '豆腐', '雞胸肉']) assert.equal(R.mustCook(n, 'vegetable'), null, n);
+  for (const n of ['冷凍四季豆', '敏豆', '長豆', '綠竹筍', '芋頭', '新鮮金針花', '皇帝豆']) assert.ok(R.mustCook(n, 'vegetable'), n);
+  assert.equal(R.mustCook('炒四季豆', 'leftover'), null);
+  const f = { id: 'x', name: 'A', minutes: 14, protein: 40, kcal: 300, seasonings: [], steps: bad, uses: [{ name: '四季豆', amount: '', cat: 'vegetable' }], savedAt: 1 }, back = R.fromFav(f, items, S, T); // 以前收藏的也補，而且只補一次
+  assert.equal(back.steps.length, 5); assert.equal(back.minutes, 24); assert.equal(R.fromFav(R.toFav(back), items, S, T).steps.length, 5); assert.equal(R.fromFav(R.toFav(back), items, S, T).minutes, 24);
+});
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
   assert.deepEqual(R.addOther(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
   assert.deepEqual(R.addOther(['電鍋'], '電鍋').list, ['電鍋']);
