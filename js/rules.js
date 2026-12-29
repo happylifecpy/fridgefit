@@ -13,7 +13,15 @@ export const LOCS = { fridge: '冷藏', freezer: '冷凍', room: '常溫' };
 export const EQUIPMENT = ['瓦斯爐或電磁爐', '電鍋', '氣炸鍋', '烤箱', '微波爐'];
 export const MAX_EQUIPMENT = 10; // 內建加自訂，和 firestore.rules 的上限一致
 export const SEASONINGS = ['油', '鹽', '醬油', '胡椒', '蒜頭', '米酒', '辣椒', '麻油', '咖哩粉'];
-export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '', goal: null };
+export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '', goal: null, kcalGoal: null };
+// 每項營養：名稱、單位、一筆最多填多少。順序就是畫面順序。
+export const NUTS = [
+  { k: 'kcal', name: '熱量', unit: '大卡', max: 9999 }, { k: 'protein', name: '蛋白質', unit: '克', max: 500 },
+  { k: 'carbs', name: '碳水', unit: '克', max: 900 }, { k: 'fat', name: '脂肪', unit: '克', max: 400 }, { k: 'fiber', name: '膳食纖維', unit: '克', max: 150 },
+];
+export const EXTRA = ['carbs', 'fat', 'fiber'];
+export const nutsOf = (x, keys = NUTS.map((n) => n.k)) => Object.fromEntries(keys.map((k) => [k, x?.[k] ?? null]));
+export const KCAL_GOAL = { min: 1200, max: 6000 }; // 不讓人設太低的熱量目標
 export const MAX_GOAL = 400;   // 每日蛋白質目標上限（克）
 export const MAX_FAVS = 50;    // 最多收藏幾道
 export const MAX_USUALS = 6;   // 「再記一次」最多顯示幾個
@@ -176,41 +184,45 @@ const twTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour:
 export const clock = (ms) => twTime.format(new Date(ms));
 const num = (v, max) => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : NaN; };
 // 表單 -> 一筆紀錄。蛋白質和熱量可以不填。
-export function makeLog({ id, kind, name, date, time, protein, kcal, used, recipe }, now = Date.now()) {
-  const n = text(name, 30), p = num(protein, 500), k = num(kcal, 9999);
+export function makeLog({ id, kind, name, date, time, used, recipe, ...rest }, now = Date.now()) {
+  const n = text(name, 30), v = Object.fromEntries(NUTS.map((x) => [x.k, num(rest[x.k], x.max)]));
   if (!n) return { error: '請輸入吃了什麼。', field: 'food' };
   if (!isDate(date) || !/^\d{2}:\d{2}$/.test(time ?? '')) return { error: '請選日期和時間。', field: 'day' };
   const at = Date.parse(`${date}T${time}:00+08:00`);
   if (at > now + 60000) return { error: '時間還沒到，不能先記。', field: 'day' };
-  if (Number.isNaN(p)) return { error: '蛋白質請填 0 到 500 的數字，或留空。', field: 'protein' };
-  if (Number.isNaN(k)) return { error: '熱量請填 0 到 9999 的數字，或留空。', field: 'kcal' };
-  return { log: { id: id ?? newId(), kind: kind === 'cook' ? 'cook' : 'ate', name: n, date, at, protein: p, kcal: k, used: used ?? [], ...(recipe && { recipe }) } };
+  const bad = NUTS.find((x) => Number.isNaN(v[x.k]));
+  if (bad) return { error: `${bad.name}請填 0 到 ${bad.max} 的數字，或留空。`, field: bad.k };
+  return { log: { id: id ?? newId(), kind: kind === 'cook' ? 'cook' : 'ate', name: n, date, at, ...v, used: used ?? [], ...(recipe && { recipe }) } };
 }
 // 每日蛋白質目標：留空就是不設定
 export function readGoal(v) {
   const n = num(v, MAX_GOAL);
   return Number.isNaN(n) || n === 0 ? { error: `請填 1 到 ${MAX_GOAL} 的數字，或留空。` } : { goal: n };
 }
+export function readKcalGoal(v) {
+  const n = num(v, KCAL_GOAL.max);
+  return Number.isNaN(n) || (n !== null && n < KCAL_GOAL.min) ? { error: `請填 ${KCAL_GOAL.min} 到 ${KCAL_GOAL.max} 的數字，或留空。` } : { goal: n };
+}
 // 最近七天（最後一天是今天）。平均只算有填克數的日子，今天還沒過完所以不算。
-export function weekStats(logs, goal, t = today()) {
+export function weekStats(logs, goal, t = today(), k = 'protein') {
   const by = new Map(groupLogs(logs).map((d) => [d.date, d]));
-  const days = Array.from({ length: 7 }, (_, n) => { const date = addDays(t, n - 6); return { date, protein: by.get(date)?.protein ?? 0, label: n === 6 ? '今天' : `週${'日一二三四五六'[new Date(toUTC(date)).getUTCDay()]}` }; });
-  const past = days.slice(0, 6).filter((d) => d.protein > 0);
-  return { days, counted: past.length, avg: past.length ? Math.round(past.reduce((n, d) => n + d.protein, 0) / past.length) : 0, hit: goal ? past.filter((d) => d.protein >= goal).length : 0 };
+  const days = Array.from({ length: 7 }, (_, n) => { const date = addDays(t, n - 6); return { date, value: by.get(date)?.[k] ?? 0, label: n === 6 ? '今天' : `週${'日一二三四五六'[new Date(toUTC(date)).getUTCDay()]}` }; });
+  const past = days.slice(0, 6).filter((d) => d.value > 0);
+  return { days, counted: past.length, avg: past.length ? Math.round(past.reduce((n, d) => n + d.value, 0) / past.length) : 0, hit: goal ? past.filter((d) => d.value >= goal).length : 0 };
 }
 // 常吃的東西：從自己記的外食整理，記過越多次排越前面，數字用最近一次的
 export function usuals(logs) {
   const m = new Map();
   for (const l of logs.filter((x) => x.kind === 'ate').sort((a, b) => b.at - a.at)) {
-    const u = m.get(l.name); if (u) u.count++; else m.set(l.name, { name: l.name, protein: l.protein ?? null, kcal: l.kcal ?? null, count: 1 });
+    const u = m.get(l.name); if (u) u.count++; else m.set(l.name, { name: l.name, ...nutsOf(l), count: 1 });
   }
   return [...m.values()].sort((a, b) => b.count - a.count).slice(0, MAX_USUALS); // sort 會保留原順序，同次數時最近的在前
 }
-export const logAgain = (u, now = Date.now()) => ({ id: newId(), kind: 'ate', name: u.name, date: today(new Date(now)), at: now, protein: u.protein, kcal: u.kcal, used: [] });
+export const logAgain = (u, now = Date.now()) => ({ id: newId(), kind: 'ate', name: u.name, date: today(new Date(now)), at: now, ...nutsOf(u), used: [] });
 
 /* ---------- 收藏料理 ---------- */
-// 資料庫規則的 minutes 上限是 30。超過的另外記在 uses 第一項，就不用改線上的規則。
-export const toFav = (r, now = Date.now()) => ({ id: r.favId ?? newId(), name: r.name, minutes: r.minutes > 30 ? null : r.minutes, protein: r.protein, kcal: r.kcal, seasonings: r.seasonings, steps: r.steps, uses: r.uses.map(({ name, amount, cat }, n) => ({ name, amount, cat, ...(n === 0 && r.minutes > 30 && { total: r.minutes }) })), savedAt: now });
+// 資料庫規則沒有碳水、脂肪、纖維欄位，minutes 上限也是 30，所以另外記在 uses 第一項，就不用改線上的規則。
+export const toFav = (r, now = Date.now()) => ({ id: r.favId ?? newId(), name: r.name, minutes: r.minutes > 30 ? null : r.minutes, protein: r.protein, kcal: r.kcal, seasonings: r.seasonings, steps: r.steps, uses: r.uses.map(({ name, amount, cat }, n) => ({ name, amount, cat, ...(n === 0 && r.minutes > 30 && { total: r.minutes }), ...(n === 0 && EXTRA.some((k) => r[k] != null) && { extra: nutsOf(r, EXTRA) }) })), savedAt: now });
 // 收藏 -> 可以煮的料理：對照現在冰箱裡還沒過期的食材，先用快到期的
 export function fromFav(f, items, settings, t = today()) {
   const left = items.filter((i) => daysLeft(i, t) >= 0).sort((a, b) => a.expires.localeCompare(b.expires));
@@ -218,15 +230,35 @@ export function fromFav(f, items, settings, t = today()) {
   const ids = f.uses.map((u) => take((i) => i.name === u.name)); // 名字完全一樣的先配對
   const uses = f.uses.map((u, n) => ({ ...u, id: ids[n] ?? take((i) => i.cat === u.cat && (i.name.includes(u.name) || u.name.includes(i.name))) }));
   const avoid = splitAvoid(settings.avoid), all = [f.name, ...f.uses.map((u) => u.name), ...f.steps.map((x) => `${x.title} ${x.text}`)].join(' ');
-  return { ...f, minutes: f.minutes ?? f.uses[0]?.total ?? 30, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat)) };
+  return { ...f, ...nutsOf(f.uses[0]?.extra, EXTRA), minutes: f.minutes ?? f.uses[0]?.total ?? 30, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat)) };
 }
 // 煮好的紀錄會連做法一起存，之後才能從紀錄收藏。和收藏用同一個 id，才知道收藏過了沒。
-export const cookLog = (r, now = Date.now()) => ({ id: newId(), kind: 'cook', date: today(new Date(now)), at: now, name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name), recipe: toFav(r, now) });
-// 資料庫規則沒有 recipe 欄位，所以存的時候放在 used 最後一項，讀出來再分開
-export const packLog = ({ recipe, ...l }) => (recipe ? { ...l, used: [...(l.used ?? []), { recipe }] } : l);
+export const cookLog = (r, now = Date.now()) => ({ id: newId(), kind: 'cook', date: today(new Date(now)), at: now, name: r.name, ...nutsOf(r), used: r.uses.map((u) => u.name), recipe: toFav(r, now) });
+// 資料庫規則沒有 recipe 和碳水、脂肪、纖維欄位，所以存的時候放在 used 最後面，讀出來再分開
+export function packLog({ recipe, carbs, fat, fiber, ...l }) {
+  const extra = { carbs: carbs ?? null, fat: fat ?? null, fiber: fiber ?? null };
+  return { ...l, used: [...(l.used ?? []), ...(recipe ? [{ recipe }] : []), ...(EXTRA.some((k) => extra[k] != null) ? [{ extra }] : [])] };
+}
 export function unpackLog(l) {
-  const used = l.used ?? [], recipe = used.find((u) => u?.recipe)?.recipe;
-  return { ...l, used: used.filter((u) => typeof u === 'string'), ...(recipe && { recipe }) };
+  const used = l.used ?? [], find = (k) => used.find((u) => u?.[k])?.[k], recipe = find('recipe');
+  return { ...l, ...nutsOf(find('extra'), EXTRA), used: used.filter((u) => typeof u === 'string'), ...(recipe && { recipe }) };
+}
+// 設定也一樣：熱量目標放在 seasonings 最後面
+export const packSettings = ({ kcalGoal, ...x }) => ({ ...x, seasonings: [...x.seasonings, ...(kcalGoal ? [{ kcalGoal }] : [])] });
+export const unpackSettings = (x) => ({ ...x, kcalGoal: x.seasonings.find((v) => v?.kcalGoal)?.kcalGoal ?? null, seasonings: x.seasonings.filter((v) => typeof v === 'string') });
+// AI 給的營養數字：不合理的不用。熱量和三大營養素差太多時，用三大營養素算（蛋白質、碳水每克 4 大卡，脂肪每克 9 大卡）
+export function readNuts(r) {
+  const v = Object.fromEntries(NUTS.map((x) => { const n = r?.[x.k] == null ? NaN : Number(r[x.k]); return [x.k, n >= 0 && n <= x.max ? Math.round(n) : null]; }));
+  if (v.protein != null && v.carbs != null && v.fat != null) {
+    const sum = v.protein * 4 + v.carbs * 4 + v.fat * 9;
+    if (sum > 0 && (v.kcal == null || Math.abs(sum - v.kcal) / sum > 0.25)) v.kcal = Math.round(sum / 10) * 10;
+  }
+  return v;
+}
+export function parseEstimate(raw) {
+  const v = readNuts(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  if (!v.kcal) throw new Error('bad-format');
+  return v;
 }
 export function dayTitle(d, t = today()) {
   const gap = diffDays(t, d);
@@ -236,7 +268,8 @@ export function dayTitle(d, t = today()) {
 export function groupLogs(logs) {
   const days = new Map();
   for (const l of [...logs].sort((a, b) => b.at - a.at)) { if (!days.has(l.date)) days.set(l.date, []); days.get(l.date).push(l); }
-  return [...days].map(([date, list]) => ({ date, list, protein: list.reduce((n, l) => n + (l.protein ?? 0), 0), unknown: list.filter((l) => l.protein == null).length }));
+  const sum = (list, k) => list.reduce((n, l) => n + (l[k] ?? 0), 0);
+  return [...days].map(([date, list]) => ({ date, list, ...Object.fromEntries(NUTS.map((x) => [x.k, sum(list, x.k)])), unknown: list.filter((l) => l.protein == null).length, partial: list.filter((l) => NUTS.some((x) => l[x.k] == null)).length }));
 }
 
 /* ---------- 問問冰箱 ---------- */
@@ -249,8 +282,8 @@ export function chatContext(items, settings, recipe, logs = [], t = today()) {
   return {
     fridge: sorted.filter((i) => daysLeft(i, t) >= 0).map(row), pastEstimatedDate: sorted.filter((i) => daysLeft(i, t) < 0).map(row),
     equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid),
-    proteinGoal: settings.goal ?? '沒有設定',
-    eatenToday: logs.filter((l) => l.date === t).map((l) => ({ name: l.name, protein: l.protein ?? '不知道', time: clock(l.at) })),
+    goals: { kcal: settings.kcalGoal ?? '沒有設定', protein: settings.goal ?? '沒有設定' },
+    eatenToday: logs.filter((l) => l.date === t).map((l) => ({ name: l.name, ...Object.fromEntries(NUTS.map((x) => [x.k, l[x.k] ?? '不知道'])), time: clock(l.at) })),
     currentRecipe: recipe ? { name: recipe.name, minutes: recipe.minutes, ingredients: recipe.uses.map((u) => `${u.name} ${u.amount}`.trim()), steps: recipe.steps.map((x) => `${x.title}：${x.text}`) } : null,
   };
 }
@@ -295,7 +328,7 @@ export function checkRecipes(raw, { ids, payload }, items, t = today()) {
     seen.add(name);
     const used = [...new Map(uses.map((u) => { const i = byId.get(ids.get(u.id)); return [i.id, { id: i.id, name: i.name, cat: i.cat, amount: text(u.amount, 20) }]; })).values()];
     ok.push({
-      name, minutes: Math.round(r.minutes), protein: Math.round(r.protein), kcal: Math.round(r.kcal), uses: used, seasonings,
+      name, minutes: Math.round(r.minutes), ...readNuts(r), uses: used, seasonings,
       steps: steps.map((s) => ({ title: text(s.title, 30), text: text(s.text, 200) })),
       soon: used.filter((u) => daysLeft(byId.get(u.id), t) <= SOON_DAYS).map((u) => u.name),
       raw: doneness(used.map((u) => byId.get(u.id).cat)),

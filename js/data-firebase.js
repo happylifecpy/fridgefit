@@ -1,7 +1,7 @@
 // 正式資料版：介面和 data-mock.js 完全相同。
 import { CONFIG } from './config.js';
-import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS, photoWait, packLog, unpackLog } from './rules.js';
-import { photoPrompt, photoSchema, recipePrompt, recipeSchema, chatSystem } from './ai.js';
+import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS, photoWait, packLog, unpackLog, packSettings, unpackSettings } from './rules.js';
+import { photoPrompt, photoSchema, recipePrompt, recipeSchema, estimatePrompt, estimateSchema, chatSystem } from './ai.js';
 import * as F from '../vendor/firebase.js';
 
 const app = F.initializeApp(CONFIG.firebase);
@@ -36,9 +36,9 @@ export const db = {
   async getSettings() {
     if (!(await F.getDoc(fridge())).exists()) await F.setDoc(fridge(), { memberUids: [me()] });
     const s = await F.getDoc(user());
-    return s.exists() ? { ...DEFAULT_SETTINGS, ...s.data() } : null;
+    return s.exists() ? unpackSettings({ ...DEFAULT_SETTINGS, ...s.data() }) : null;
   },
-  async saveSettings({ equipment, seasonings, avoid, goal }) { await F.setDoc(user(), { equipment, seasonings, avoid, goal }); },
+  async saveSettings({ equipment, seasonings, avoid, goal, kcalGoal }) { await F.setDoc(user(), packSettings({ equipment, seasonings, avoid, goal, kcalGoal })); },
   async getItems() { return (await F.getDocs(F.collection(fs, 'fridges', me(), 'items'))).docs.map((d) => ({ ...d.data(), id: d.id })); },
   async getLogs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'cookLogs'), F.orderBy('at', 'desc'), F.limit(200)))).docs.map((d) => unpackLog({ ...d.data(), id: d.id })); },
   async getFavs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'favorites'), F.orderBy('savedAt', 'desc'), F.limit(MAX_FAVS)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
@@ -61,6 +61,7 @@ export const db = {
   },
   aiPhoto: (list) => withRetry(async () => (await model(photoSchema, 0.1, photoWait(CONFIG.timeouts.photo, list.length)).generateContent([...list.map((data) => ({ inlineData: { data, mimeType: 'image/jpeg' } })), { text: photoPrompt(list.length) }])).response.text()),
   aiRecipes: (payload) => withRetry(async () => (await model(recipeSchema, 0.8, CONFIG.timeouts.recipe).generateContent(recipePrompt(payload))).response.text()),
+  aiEstimate: (name) => withRetry(async () => (await model(estimateSchema, 0.1, CONFIG.timeouts.photo).generateContent(estimatePrompt(name))).response.text()),
   aiChat: (ctx, history) => withRetry(async () => {
     const m = F.getGenerativeModel(ai, { model: CONFIG.model, systemInstruction: chatSystem(ctx), generationConfig: { temperature: 0.7 } }, { timeout: CONFIG.timeouts.chat });
     return (await m.generateContent({ contents: history.map((x) => ({ role: x.role, parts: [{ text: x.text }] })) })).response.text();

@@ -71,7 +71,7 @@ test('搜尋連結：網址正確編碼，名稱裡的符號不會弄壞網址',
 });
 test('聊天：過期食材分開、帶上禁忌和料理、回答去掉 Markdown', () => {
   const c = R.chatContext([mk('豆腐', 'tofu', 'fridge', '2026-12-01'), mk('雞胸肉', 'poultry', 'fridge')], { ...S, avoid: '花生' }, { name: 'A', minutes: 10, uses: [{ name: '雞胸肉', amount: '1 片' }], steps: [{ title: '切', text: '切片' }] }, [{ date: T, at: Date.parse(`${T}T12:00:00+08:00`), name: '便當', protein: null }, { date: '2026-12-27', at: 0, name: '舊的', protein: 9 }], T);
-  assert.deepEqual(c.eatenToday, [{ name: '便當', protein: '不知道', time: '12:00' }]);
+  assert.deepEqual(c.eatenToday, [{ name: '便當', kcal: '不知道', protein: '不知道', carbs: '不知道', fat: '不知道', fiber: '不知道', time: '12:00' }]);
   assert.deepEqual(c.fridge.map((i) => i.name), ['雞胸肉']); assert.deepEqual(c.pastEstimatedDate.map((i) => i.name), ['豆腐']);
   assert.equal(c.fridge[0].status, '快過期，先吃'); assert.deepEqual(c.avoid, ['花生']); assert.equal(c.currentRecipe.name, 'A');
   assert.equal(R.cleanReply('## 標題\n**粗體**\n- 一'), '標題\n粗體\n・一');
@@ -102,7 +102,7 @@ test('蛋白質目標：可以留空，亂填會擋', () => {
   for (const x of ['0', '-5', '401', '很多']) assert.ok(R.readGoal(x).error, x);
   const l = (date, protein) => ({ date, at: Date.parse(`${date}T12:00:00+08:00`), protein, kind: 'ate', name: 'x' });
   const w = R.weekStats([l(T, 50), l('2026-12-27', 100), l('2026-12-27', 30), l('2026-12-25', 80), l('2026-12-24', null), l('2026-12-21', 500)], 120, T);
-  assert.deepEqual(w.days.map((d) => d.protein), [0, 0, 0, 80, 0, 130, 50]); assert.equal(w.days[0].date, '2026-12-22'); assert.equal(w.days[5].label, '週日'); assert.equal(w.days[6].label, '今天');
+  assert.deepEqual(w.days.map((d) => d.value), [0, 0, 0, 80, 0, 130, 50]); assert.equal(w.days[0].date, '2026-12-22'); assert.equal(w.days[5].label, '週日'); assert.equal(w.days[6].label, '今天');
   assert.deepEqual([w.counted, w.avg, w.hit], [2, 105, 1]); assert.equal(R.weekStats([], null, T).avg, 0);
 });
 test('再記一次：次數多的在前、數字用最近的、不含自己煮的', () => {
@@ -134,9 +134,23 @@ test('從紀錄收藏：做法跟著紀錄存，修改紀錄也不會不見', ()
   const items = [mk('雞胸肉', 'poultry', 'fridge')], r = run(items, rec({ ingredients: [{ id: 'i1', amount: '1 片' }] })).recipes[0];
   const l = R.cookLog(r, Date.parse('2026-12-29T12:00:00+08:00')), p = R.packLog(l);
   assert.deepEqual(Object.keys(p).sort(), ['at', 'date', 'id', 'kcal', 'kind', 'name', 'protein', 'used']); assert.equal(p.used.length, 2); assert.deepEqual(R.unpackLog(p), l);
-  assert.deepEqual(R.unpackLog({ name: '舊紀錄', used: ['蛋'] }), { name: '舊紀錄', used: ['蛋'] });
+  assert.deepEqual(R.unpackLog({ name: '舊紀錄', used: ['蛋'] }), { name: '舊紀錄', used: ['蛋'], carbs: null, fat: null, fiber: null });
   const e = R.makeLog({ ...l, time: '12:00', protein: '40', kcal: '' }, Date.parse('2026-12-29T13:00:00+08:00')).log; assert.deepEqual(e.recipe, l.recipe);
   const f = R.fromFav(l.recipe, items, S, T); assert.equal(f.steps.length, r.steps.length); assert.equal(R.toFav(f).id, l.recipe.id);
+});
+test('五項營養：存得下、讀得回、舊資料不會壞', () => {
+  const items = [mk('雞胸肉', 'poultry', 'fridge')], one = { ingredients: [{ id: 'i1', amount: '1 片' }] };
+  const r = run(items, rec({ ...one, protein: 40, carbs: 20, fat: 10, fiber: 3, kcal: 330 })).recipes[0]; assert.deepEqual(R.nutsOf(r), { kcal: 330, protein: 40, carbs: 20, fat: 10, fiber: 3 });
+  const l = R.cookLog(r), p = R.packLog(l); for (const k of R.EXTRA) assert.equal(k in p, false); assert.deepEqual(R.unpackLog(p), l);
+  const f = R.toFav(r); assert.deepEqual(Object.keys(f).sort(), ['id', 'kcal', 'minutes', 'name', 'protein', 'savedAt', 'seasonings', 'steps', 'uses']); assert.equal(R.fromFav(f, items, S, T).fat, 10);
+  assert.equal(R.fromFav(R.toFav(run(items, rec(one)).recipes[0]), items, S, T).fat, null);
+  assert.equal(R.readNuts({ kcal: 900, protein: 40, carbs: 20, fat: 10 }).kcal, 330); assert.equal(R.readNuts({ kcal: 350, protein: 40, carbs: 20, fat: 10 }).kcal, 350); assert.equal(R.readNuts({ fat: -3, fiber: 'x' }).fat, null);
+  const st = { equipment: ['電鍋'], seasonings: ['油'], avoid: '', goal: 120, kcalGoal: 2200 }, ps = R.packSettings(st); assert.deepEqual(Object.keys(ps).sort(), ['avoid', 'equipment', 'goal', 'seasonings']); assert.deepEqual(R.unpackSettings(ps), st);
+  assert.equal(R.unpackSettings({ seasonings: ['油'] }).kcalGoal, null);
+  assert.equal(R.readKcalGoal('').goal, null); assert.equal(R.readKcalGoal('2200').goal, 2200); assert.ok(R.readKcalGoal('800').error); assert.ok(R.readKcalGoal('9000').error);
+  assert.throws(() => R.parseEstimate({ kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 })); assert.equal(R.parseEstimate('{"kcal":780,"protein":35,"carbs":95,"fat":28,"fiber":5}').carbs, 95);
+  const g = R.groupLogs([{ ...l, date: T }, { ...l, id: 'b', date: T, fat: null }])[0]; assert.equal(g.fat, 10); assert.equal(g.kcal, 660); assert.equal(g.partial, 1);
+  assert.equal(R.weekStats([{ ...l, date: T }], null, T, 'fiber').days[6].value, 3);
 });
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
   assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);

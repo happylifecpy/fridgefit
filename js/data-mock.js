@@ -1,6 +1,6 @@
 // 示範資料版：資料只存在這台裝置的瀏覽器，AI 結果是預先寫好的。
 import { CONFIG } from './config.js';
-import { today, addDays, makeItem, DEFAULT_SETTINGS, packLog, unpackLog } from './rules.js';
+import { today, addDays, makeItem, DEFAULT_SETTINGS, packLog, unpackLog, packSettings, unpackSettings } from './rules.js';
 export const DEMO_CODE = 'DEMO-2026';
 const V = 'ff1:'; // 版本號：資料格式改變時換掉
 const mem = new Map();
@@ -37,13 +37,13 @@ const PHOTO = { items: [
 ] };
 const PAN = '瓦斯爐或電磁爐';
 const BOOK = [
-  { name: '蒜香雞胸炒青江菜', minutes: 18, protein: 42, kcal: 310, need: { 雞胸: '1 片', 青江菜: '1 把', 菇: '半包' }, seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], equipment: [PAN], steps: [['切', '雞胸肉切成 1 公分薄片，加 1 匙醬油和胡椒抓勻。'], ['中火，2 分鐘', '鍋裡放 1 匙油，炒蒜頭和菇，到邊緣變金黃。'], ['中大火，5 分鐘', '雞肉鋪平，先不要翻。底部上色再翻面，到切開沒有粉紅色。'], ['大火，2 分鐘', '放青江菜和少許鹽，葉子變軟、還是亮綠色就關火。']] },
-  { name: '番茄雞胸滑蛋', minutes: 20, protein: 48, kcal: 390, need: { 雞胸: '1 片', 番茄: '1 顆', 蛋: '2 顆' }, seasonings: ['油', '鹽', '胡椒'], equipment: [PAN], steps: [['切', '雞胸肉切丁，番茄切塊，蛋加一點鹽打散。'], ['中大火，6 分鐘', '放油煎雞丁，到表面金黃、切開沒有粉紅色，先盛起。'], ['中火，4 分鐘', '炒番茄到出汁變軟。'], ['中火，3 分鐘', '倒回雞肉再淋蛋液，慢慢推，到蛋完全凝固。']] },
-  { name: '胡椒雞胸溫沙拉', minutes: 20, protein: 40, kcal: 290, need: { 雞胸: '1 片', 花椰菜: '半顆', 蘿蔔: '半根' }, seasonings: ['油', '鹽', '胡椒'], equipment: [PAN], steps: [['切', '花椰菜切小朵，紅蘿蔔切薄片，雞胸肉橫切成兩片薄的。'], ['水滾後，3 分鐘', '燙花椰菜和紅蘿蔔，筷子能戳進去就撈起。'], ['中火，8 分鐘', '雞胸兩面抹鹽和胡椒，每面煎 4 分鐘，到切開沒有粉紅色。'], ['靜置，2 分鐘', '雞肉切片，和蔬菜拌在一起。']] },
-  { name: '香煎鮭魚佐花椰菜', minutes: 25, protein: 38, kcal: 420, need: { 鮭魚: '1 片', 花椰菜: '半顆' }, seasonings: ['油', '鹽', '胡椒'], equipment: [PAN], steps: [['退冰，8 分鐘', '鮭魚密封泡冷水退冰，擦乾後抹鹽和胡椒。'], ['中火，10 分鐘', '少油，皮朝下煎 6 分鐘，翻面再煎 4 分鐘，到魚肉能輕鬆剝開。'], ['中火，4 分鐘', '用鍋裡的油炒花椰菜，加 2 匙水蓋鍋，變亮綠就好。']] },
-  { name: '微波蒸蛋雞胸', minutes: 10, protein: 41, kcal: 280, need: { 雞胸: '1 片', 蛋: '1 顆' }, seasonings: ['鹽', '醬油'], equipment: ['微波爐'], steps: [['切', '雞胸肉切成小丁，加 1 匙醬油拌勻。'], ['微波，3 分鐘', '加蓋留小縫加熱，拌一下再加熱 1 分鐘，到沒有粉紅色。'], ['微波，2 分鐘', '倒入蛋液和 3 匙水，加熱到中間完全凝固。']] },
-  { name: '五顆蛋番茄烘蛋', minutes: 10, protein: 35, kcal: 440, need: { 蛋: '5 顆', 番茄: '1 顆' }, seasonings: ['油', '鹽'], equipment: [PAN], steps: [['切', '番茄切小丁，蛋加鹽打散。'], ['中火，2 分鐘', '放油炒番茄，到出汁。'], ['小火，5 分鐘', '倒入蛋液蓋鍋，到表面完全凝固。']] },
-  { name: '電鍋香菇雞', minutes: 30, protein: 43, kcal: 300, need: { 雞胸: '1 片', 菇: '半包', 蘿蔔: '半根' }, seasonings: ['鹽', '醬油', '蒜頭'], equipment: ['電鍋'], steps: [['切', '雞胸肉和紅蘿蔔切塊，菇剝開，加醬油和蒜頭拌勻。'], ['電鍋，20 分鐘', '外鍋 1 杯水，按下開關，跳起來再悶 5 分鐘，到雞肉切開沒有粉紅色。']] },
+  { name: '蒜香雞胸炒青江菜', minutes: 18, protein: 42, kcal: 310, carbs: 12, fat: 10, fiber: 4, need: { 雞胸: '1 片', 青江菜: '1 把', 菇: '半包' }, seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], equipment: [PAN], steps: [['切', '雞胸肉切成 1 公分薄片，加 1 匙醬油和胡椒抓勻。'], ['中火，2 分鐘', '鍋裡放 1 匙油，炒蒜頭和菇，到邊緣變金黃。'], ['中大火，5 分鐘', '雞肉鋪平，先不要翻。底部上色再翻面，到切開沒有粉紅色。'], ['大火，2 分鐘', '放青江菜和少許鹽，葉子變軟、還是亮綠色就關火。']] },
+  { name: '番茄雞胸滑蛋', minutes: 20, protein: 48, kcal: 390, carbs: 9, fat: 18, fiber: 1, need: { 雞胸: '1 片', 番茄: '1 顆', 蛋: '2 顆' }, seasonings: ['油', '鹽', '胡椒'], equipment: [PAN], steps: [['切', '雞胸肉切丁，番茄切塊，蛋加一點鹽打散。'], ['中大火，6 分鐘', '放油煎雞丁，到表面金黃、切開沒有粉紅色，先盛起。'], ['中火，4 分鐘', '炒番茄到出汁變軟。'], ['中火，3 分鐘', '倒回雞肉再淋蛋液，慢慢推，到蛋完全凝固。']] },
+  { name: '胡椒雞胸溫沙拉', minutes: 20, protein: 40, kcal: 290, carbs: 14, fat: 8, fiber: 5, need: { 雞胸: '1 片', 花椰菜: '半顆', 蘿蔔: '半根' }, seasonings: ['油', '鹽', '胡椒'], equipment: [PAN], steps: [['切', '花椰菜切小朵，紅蘿蔔切薄片，雞胸肉橫切成兩片薄的。'], ['水滾後，3 分鐘', '燙花椰菜和紅蘿蔔，筷子能戳進去就撈起。'], ['中火，8 分鐘', '雞胸兩面抹鹽和胡椒，每面煎 4 分鐘，到切開沒有粉紅色。'], ['靜置，2 分鐘', '雞肉切片，和蔬菜拌在一起。']] },
+  { name: '香煎鮭魚佐花椰菜', minutes: 25, protein: 38, kcal: 420, carbs: 8, fat: 26, fiber: 3, need: { 鮭魚: '1 片', 花椰菜: '半顆' }, seasonings: ['油', '鹽', '胡椒'], equipment: [PAN], steps: [['退冰，8 分鐘', '鮭魚密封泡冷水退冰，擦乾後抹鹽和胡椒。'], ['中火，10 分鐘', '少油，皮朝下煎 6 分鐘，翻面再煎 4 分鐘，到魚肉能輕鬆剝開。'], ['中火，4 分鐘', '用鍋裡的油炒花椰菜，加 2 匙水蓋鍋，變亮綠就好。']] },
+  { name: '微波蒸蛋雞胸', minutes: 10, protein: 41, kcal: 280, carbs: 2, fat: 11, fiber: 0, need: { 雞胸: '1 片', 蛋: '1 顆' }, seasonings: ['鹽', '醬油'], equipment: ['微波爐'], steps: [['切', '雞胸肉切成小丁，加 1 匙醬油拌勻。'], ['微波，3 分鐘', '加蓋留小縫加熱，拌一下再加熱 1 分鐘，到沒有粉紅色。'], ['微波，2 分鐘', '倒入蛋液和 3 匙水，加熱到中間完全凝固。']] },
+  { name: '五顆蛋番茄烘蛋', minutes: 10, protein: 35, kcal: 440, carbs: 8, fat: 30, fiber: 1, need: { 蛋: '5 顆', 番茄: '1 顆' }, seasonings: ['油', '鹽'], equipment: [PAN], steps: [['切', '番茄切小丁，蛋加鹽打散。'], ['中火，2 分鐘', '放油炒番茄，到出汁。'], ['小火，5 分鐘', '倒入蛋液蓋鍋，到表面完全凝固。']] },
+  { name: '電鍋香菇雞', minutes: 30, protein: 43, kcal: 300, carbs: 14, fat: 8, fiber: 4, need: { 雞胸: '1 片', 菇: '半包', 蘿蔔: '半根' }, seasonings: ['鹽', '醬油', '蒜頭'], equipment: ['電鍋'], steps: [['切', '雞胸肉和紅蘿蔔切塊，菇剝開，加醬油和蒜頭拌勻。'], ['電鍋，20 分鐘', '外鍋 1 杯水，按下開關，跳起來再悶 5 分鐘，到雞肉切開沒有粉紅色。']] },
 ];
 function cook(p) {
   db.lastPlan = { meal: p.meal, minutes: p.minutes }; // 測試用
@@ -77,8 +77,8 @@ export const db = {
     if (uid === 'demo-full' && !store.get(key('items'), null)) store.set(key('items'), seed());
     return true;
   },
-  async getSettings() { return store.get(key('settings'), null); },
-  async saveSettings(s) { store.set(key('settings'), { ...DEFAULT_SETTINGS, ...s }); },
+  async getSettings() { const x = store.get(key('settings'), null); return x && unpackSettings(x); },
+  async saveSettings(s) { store.set(key('settings'), packSettings({ ...DEFAULT_SETTINGS, ...s })); },
   async getItems() { return Object.values(store.get(key('items'), {})); },
   async getLogs() { return Object.values(store.get(key('logs'), {})).map(unpackLog); },
   async getFavs() { return Object.values(store.get(key('favs'), {})).sort((a, b) => b.savedAt - a.savedAt); },
@@ -99,6 +99,7 @@ export const db = {
     return true;
   },
   aiPhoto: (list) => { db.lastPhotos = list.length; return fake('photo', () => PHOTO); },
+  aiEstimate: (name) => fake('estimate', () => (/便當/.test(name) ? { kcal: 780, protein: 35, carbs: 95, fat: 28, fiber: 5 } : { kcal: 300, protein: 12, carbs: 40, fat: 10, fiber: 3 })),
   aiChat: (ctx, history) => fake('chat', () => {
     const q = history.at(-1).text, first = ctx.fridge[0];
     if (/沒有|代替|換成/.test(q)) return '可以換！沒有的話，用味道接近的就好。\n・醬油可以用鹽加一點點糖\n・蒜頭可以用蔥或薑';

@@ -8,7 +8,7 @@ const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js'
 const root = document.getElementById('app'), toastBox = document.getElementById('toast'), side = document.getElementById('side');
 const $ = (id) => document.getElementById(id);
 const savedMinutes = () => { try { return R.readMinutes(localStorage.getItem('ff-minutes')); } catch { return R.TIME.start; } };
-const fresh = () => ({ plan: { meal: null, minutes: savedMinutes() }, view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photos: [], photoCount: 1, photoNote: '', fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const fresh = () => ({ nut: 'kcal', estimating: false, estimated: false, kcalError: '', plan: { meal: null, minutes: savedMinutes() }, view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photos: [], photoCount: 1, photoNote: '', fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -56,7 +56,7 @@ addEventListener('popstate', (e) => {
   let v = e.state?.view;
   if (!SAFE.has(v) || (v === 'recipe' && !s.recipe) || (v === 'confirm' && !s.draft.length)) v = 'home';
   if (s.cook.state === 'loading') s.cook = { ...s.cook, state: 'idle', minutes: 0 };
-  if (v === 'settings') Object.assign(s, { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '' });
+  if (v === 'settings') Object.assign(s, { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '', kcalError: '' });
   Object.assign(s, { view: v, error: '', menu: false }); render();
 });
 
@@ -180,7 +180,7 @@ function ask(text) {
 
 /* ---------- 編輯表單 ---------- */
 function readForm() {
-  if (s.view === 'settings') Object.assign(s.form, { avoid: $('avoid').value, goal: $('goal').value });
+  if (s.view === 'settings') Object.assign(s.form, { avoid: $('avoid').value, goal: $('goal').value, kcalGoal: $('kcalGoal').value });
   if (s.view === 'edit') Object.assign(s.form, { name: $('name').value, qty: $('qty').value, expires: $('expires').value });
 }
 function openEdit(item, isDraft, isNew = false) { go('edit', { form: { ...item, isDraft, isNew, msg: '' } }); }
@@ -208,6 +208,28 @@ const toggleFav = (r) => guard(async () => {
   if (s.favs.length >= R.MAX_FAVS) return toast(`最多收藏 ${R.MAX_FAVS} 道，先取消幾道再加`);
   await add(R.toFav(r)); redo(); toast('收藏好了');
 });
+function readLog() {
+  Object.assign(s.form, { name: $('food').value, date: $('day').value, time: $('time').value, ...Object.fromEntries(R.NUTS.map((x) => [x.k, $(x.k).value])) });
+}
+// 外食很少人知道每項營養，請 AI 用一般份量估。算在聊天次數裡。
+async function estimate() {
+  if (s.estimating) return;
+  readLog(); Object.assign(s, { error: '', errorField: '' });
+  const form = s.form, name = form.name.trim(), here = () => s.view === 'logForm' && s.form === form;
+  const stop = (error) => { s.estimating = false; if (here()) { readLog(); Object.assign(s, { error }); render(); } };
+  if (!name) { s.error = '先輸入吃了什麼，才能估算。'; s.errorField = 'food'; render(); return $('food').focus(); }
+  s.estimating = true; render();
+  try {
+    if (navigator.onLine === false && !db.demo) return stop('現在沒有網路，沒辦法估算。可以先自己填或留空。');
+    if (!(await db.bumpUsage('chat'))) return stop(`今天的 ${CONFIG.limits.chat} 次聊天和估算用完了，明天會重新計算。可以先自己填或留空。`);
+    const v = R.parseEstimate(await withTimeout(db.aiEstimate(name), limitMs('photo')));
+    s.estimating = false; if (!here()) return;
+    readLog(); Object.assign(form, v); s.estimated = true; render();
+  } catch (e) {
+    console.warn('estimate', e.code ?? e.message);
+    stop(e.code === 'quota' ? '今天大家的 AI 額度用完了，明天會恢復。可以先自己填或留空。' : e.code === 'busy' ? '現在有點塞車，等一分鐘再試。' : '沒有估算成功。寫清楚一點再試，或先留空。');
+  }
+}
 function setMinutes(v) {
   s.plan.minutes = R.readMinutes(v);
   try { localStorage.setItem('ff-minutes', s.plan.minutes); } catch { /* 無痕模式可能不能存 */ }
@@ -230,7 +252,7 @@ const acts = {
   }),
   account: () => { s.menu = !s.menu; render(); $('me').focus(); },
   home: () => go('home'),
-  settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '' }),
+  settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '', kcalError: '' }),
   'open-tool': () => { readForm(); s.addTool = true; render(); $('tool').focus(); },
   'add-tool': () => {
     readForm(); const out = R.addEquipment(s.form.equipment, $('tool').value);
@@ -253,8 +275,9 @@ const acts = {
     if (!s.form.equipment.length) { s.error = '至少選一種廚具，才能推薦你做得出來的料理。'; render(); return root.querySelector('.err').scrollIntoView({ block: 'center' }); }
     if (s.form.equipment.length > R.MAX_EQUIPMENT) { s.error = `最多選 ${R.MAX_EQUIPMENT} 種廚具。`; return render(); }
     const { goal, error } = R.readGoal(s.form.goal);
-    s.goalError = error ?? ''; if (error) { s.error = ''; render(); return $('goal').focus(); }
-    const { equipment, seasonings, avoid } = s.form, next = { equipment, seasonings, avoid, goal };
+    const k = R.readKcalGoal(s.form.kcalGoal);
+    Object.assign(s, { goalError: error ?? '', kcalError: k.error ?? '' }); if (error || k.error) { s.error = ''; render(); return $(k.error ? 'kcalGoal' : 'goal').focus(); }
+    const { equipment, seasonings, avoid } = s.form, next = { equipment, seasonings, avoid, goal, kcalGoal: k.goal };
     await db.saveSettings(next); s.settings = next; resetCook();
     go('home'); toast('設定儲存好了');
   }),
@@ -301,10 +324,12 @@ const acts = {
     s.chat.open = false; syncSide(); focusChat();
   },
   diary: () => go('diary'),
-  'new-log': () => go('logForm', { errorField: '', form: { kind: 'ate', name: '', date: R.today(), time: R.clock(Date.now()), protein: '', kcal: '' } }),
-  'edit-log': (el) => { const l = s.logs.find((x) => x.id === el.dataset.id); go('logForm', { errorField: '', form: { ...l, time: R.clock(l.at), protein: l.protein ?? '', kcal: l.kcal ?? '' } }); },
+  'new-log': () => go('logForm', { errorField: '', estimated: false, form: { kind: 'ate', name: '', date: R.today(), time: R.clock(Date.now()) } }),
+  'edit-log': (el) => { const l = s.logs.find((x) => x.id === el.dataset.id); go('logForm', { errorField: '', estimated: false, form: { ...l, time: R.clock(l.at) } }); },
+  nut: (el) => { s.nut = el.dataset.val; render(); },
+  estimate,
   'save-log': () => guard(async () => {
-    Object.assign(s.form, { name: $('food').value, date: $('day').value, time: $('time').value, protein: $('protein').value, kcal: $('kcal').value });
+    readLog();
     const out = R.makeLog(s.form);
     if (out.error) { s.error = out.error; s.errorField = out.field; render(); return $(out.field).focus(); }
     await saveLog(out.log); go('diary'); toast('記好了');
@@ -387,7 +412,7 @@ async function enter() {
   s.settings = await db.getSettings();
   [s.items, s.logs, s.favs] = await Promise.all([db.getItems(), db.getLogs(), db.getFavs()]);
   if (s.settings) go('home', {}, { replace: true });
-  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '', goalError: '' }, { replace: true });
+  else go('settings', { form: structuredClone(R.DEFAULT_SETTINGS), addTool: false, toolError: '', goalError: '', kcalError: '' }, { replace: true });
 }
 installIcons();
 db.onUser(async (user) => {

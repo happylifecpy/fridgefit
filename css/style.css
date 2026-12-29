@@ -177,11 +177,13 @@ h1:focus{outline:none}
 .pane{display:none}
 /* 今天的蛋白質 */
 .today{order:-1;background:var(--ink);color:var(--white);border-radius:16px;padding:14px 18px 16px}
-.today .sum{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}.today h2{font-size:16px;font-weight:700}
-.num{font-size:19px;line-height:1.15}.num b{font-size:44px;font-weight:900}
-.today .left{font-size:18px;color:var(--yolk);padding-bottom:5px}.today .link{color:var(--white)}
+.today .sum{display:flex;justify-content:space-between;align-items:center;gap:10px}.today h2{font-size:16px;font-weight:700}
+.main2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px}.main2 h3{font-size:16px;font-weight:700}
+.num{font-size:16px;line-height:1.2;white-space:nowrap}.num b{font-size:34px;font-weight:900}
+.rest{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:2px solid #3B635F;font-size:14px;line-height:1.35}.rest b{display:block;font-size:18px}
+.today .left{font-size:16px;font-weight:700;color:var(--yolk);margin-top:3px}.today .link{color:var(--white)}
 .meter{height:12px;margin-top:8px;border-radius:6px;background:#3B635F;overflow:hidden}.meter i{display:block;height:100%;border-radius:6px;background:var(--yolk)}
-.today ul{display:none}.miss{margin-top:8px;font-size:15px}
+.today .ate{display:none}.miss{margin-top:8px;font-size:15px}
 .today .acts{margin-top:12px;display:flex;gap:8px}
 .btn.ghost{width:auto;min-width:0;min-height:44px;border-radius:22px;border:2px solid var(--white);background:none;color:var(--white);font-size:16px;font-weight:700;padding:0 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btn.ghost:first-child{flex:none}
 .today :focus-visible{outline-color:var(--yolk)}
@@ -191,12 +193,16 @@ h1:focus{outline:none}
 .cook .btn.line{margin-top:4px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:12px}.cards .recipe{margin:0}
 .lack{margin-top:8px;font-size:15px}.lack.all{font-weight:700}
-.nut{margin-top:6px;line-height:1.5}.nut b{font-size:20px}
+.nut{margin-top:6px;line-height:1.5}.nut b{font-size:19px}.more{display:block;margin-top:2px;font-size:15px;line-height:1.5}
+.est{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 10px}.est h2{font-size:17px;font-weight:700}.btn:disabled{opacity:.6}
+.five{display:grid;grid-template-columns:1fr 1fr;gap:12px}.five .field{margin:0}
+.nuts{margin:10px 0 12px;gap:6px}.nuts .chip{min-height:44px;padding:0 13px;font-size:15px}
 .two-col,.dish{display:flex;flex-direction:column;gap:14px}
 .two-col{padding-inline:12px}.dish{padding-inline:12px}
 .mini .show{height:112px;margin:0;border:9px solid var(--shell);border-radius:22px;background:var(--in);overflow:hidden}.mini .show::after{bottom:0}.mini .show{gap:4px}.mini .food{flex:0 1 70px;min-width:0;height:70px}
-.facts{background:var(--ink);color:var(--white);border-radius:12px;padding:14px 20px;display:flex;justify-content:space-between;gap:10px;font-size:15px;line-height:1.4}
-.facts b{display:block;font-size:30px;line-height:1.15;font-weight:900}.facts b span{font-size:16px;font-weight:500}
+.facts{background:var(--ink);color:var(--white);border-radius:12px;padding:14px 20px;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px 10px;font-size:14px;line-height:1.4}
+.facts p{grid-column:1/-1;font-size:14px}
+.facts b{display:block;font-size:26px;line-height:1.15;font-weight:900}.facts b span{font-size:16px;font-weight:500}
 .foods ul{margin:8px 0 12px;display:flex;flex-direction:column;gap:6px}.foods li{display:flex;align-items:center;gap:12px;font-size:17px}.foods li b{flex:1;min-width:0;overflow-wrap:anywhere}.foods .food{width:40px;height:40px}
 .steps{display:flex;flex-direction:column;gap:20px}
 .steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px}.steps li>b{font-size:34px;line-height:1;font-weight:900}
@@ -246,8 +252,8 @@ h1:focus{outline:none}
  .ghosts{height:106px}.ghosts .food{width:96px;height:96px}
  .drop{margin:0 24px;padding:30px 26px;margin-block:auto}.drop h2{font-size:34px}.drop>p{font-size:18px}.drop>.small{font-size:14px}
  .drop .acts{flex-direction:row;justify-content:center}.drop .btn{width:auto;align-items:center;padding:0 28px}
- .today{order:0;padding:18px 22px 20px}.num{font-size:20px}.num b{font-size:52px}
- .today ul{display:flex;flex-direction:column;gap:5px;margin-top:14px}.today li{display:flex;gap:12px}.today li span:first-child{flex:none;width:46px}.today li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.today li b{flex:none}
+ .today{order:0;padding:18px 22px 20px}.num b{font-size:38px}
+ .today .ate{display:flex;flex-direction:column;gap:5px;margin-top:14px}.ate li{display:flex;gap:12px}.ate li span:first-child{flex:none;width:46px}.ate li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.ate li b{flex:none}
  .today .acts{margin-top:16px}
  .pane,.how{display:block;flex:1;background:var(--white);border-radius:16px;padding:20px 18px}
  .pane>h2,.how h2{font-size:24px;line-height:1.3;font-weight:900;margin-bottom:12px}
