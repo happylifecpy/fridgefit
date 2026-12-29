@@ -235,6 +235,13 @@ function setMinutes(v) {
   try { localStorage.setItem('ff-minutes', s.plan.minutes); } catch { /* 無痕模式可能不能存 */ }
   render();
 }
+// 打了字但忘記按「加入」就去按別的，也一起收進來。名稱有問題時停下來說明
+function takeTool() {
+  const key = s.addTool; if (!key || !$('tool').value.trim()) return true;
+  const out = R.addOther(s.form[key], $('tool').value, key);
+  if (out.error) { s.toolError = out.error; render(); $('tool').focus(); return false; }
+  Object.assign(s, { addTool: false, toolError: '' }); s.form[key] = out.list; return true;
+}
 const acts = {
   signin: () => login('full'),
   'copy-url': async () => {
@@ -253,12 +260,15 @@ const acts = {
   account: () => { s.menu = !s.menu; render(); $('me').focus(); },
   home: () => go('home'),
   settings: () => go('settings', { form: structuredClone(s.settings), addTool: false, toolError: '', goalError: '', kcalError: '' }),
-  'open-tool': () => { readForm(); s.addTool = true; render(); $('tool').focus(); },
+  'open-tool': (el) => {
+    readForm(); if (!takeTool()) return;
+    s.addTool = el.dataset.key; render(); $('tool').focus();
+  },
   'add-tool': () => {
-    readForm(); const out = R.addEquipment(s.form.equipment, $('tool').value);
+    readForm(); const key = s.addTool, out = R.addOther(s.form[key], $('tool').value, key);
     s.toolError = out.error ?? '';
-    if (out.list) { s.form.equipment = out.list; s.addTool = false; s.error = ''; }
-    render(); (out.list ? root.querySelector('[data-act=open-tool]') : $('tool'))?.focus();
+    if (out.list) { s.form[key] = out.list; s.addTool = false; s.error = ''; }
+    render(); (out.list ? root.querySelector(`[data-act=open-tool][data-key=${key}]`) : $('tool'))?.focus();
   },
   toggle: (el) => {
     readForm(); const { key, val } = el.dataset, a = s.form[key];
@@ -267,11 +277,7 @@ const acts = {
   },
   'save-settings': () => guard(async () => {
     readForm();
-    if (s.addTool && $('tool').value.trim()) { // 打了字但忘記按「加入」，也一起存
-      const out = R.addEquipment(s.form.equipment, $('tool').value);
-      if (out.error) { s.toolError = out.error; render(); return $('tool').focus(); }
-      s.form.equipment = out.list;
-    }
+    if (!takeTool()) return;
     if (!s.form.equipment.length) { s.error = '至少選一種廚具，才能推薦你做得出來的料理。'; render(); return root.querySelector('.err').scrollIntoView({ block: 'center' }); }
     if (s.form.equipment.length > R.MAX_EQUIPMENT) { s.error = `最多選 ${R.MAX_EQUIPMENT} 種廚具。`; return render(); }
     const { goal, error } = R.readGoal(s.form.goal);

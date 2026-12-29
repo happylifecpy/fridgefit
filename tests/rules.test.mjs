@@ -153,9 +153,13 @@ test('五項營養：存得下、讀得回、舊資料不會壞', () => {
   assert.equal(R.weekStats([{ ...l, date: T }], null, T, 'fiber').days[6].value, 3);
 });
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
-  assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
-  assert.deepEqual(R.addEquipment(['電鍋'], '電鍋').list, ['電鍋']);
-  assert.ok(R.addEquipment([], '   ').error); assert.ok(R.addEquipment(Array.from({ length: 10 }, (_, i) => `${i}`), 'x').error);
+  assert.deepEqual(R.addOther(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
+  assert.deepEqual(R.addOther(['電鍋'], '電鍋').list, ['電鍋']);
+  assert.ok(R.addOther([], '   ').error); assert.ok(R.addOther(Array.from({ length: 10 }, (_, i) => `${i}`), 'x').error);
+  const many = (n) => Array.from({ length: n }, (_, i) => `${i}`);
+  assert.deepEqual(R.addOther(['油'], '味噌', 'seasonings').list, ['油', '味噌']); assert.match(R.addOther([], '', 'seasonings').error, /調味料/); assert.equal(R.addOther(many(18), 'x', 'seasonings').list.length, 19); assert.ok(R.addOther(many(19), 'x', 'seasonings').error);
+  assert.equal(R.packSettings({ seasonings: many(19), kcalGoal: 2000 }).seasonings.length, 20);
+  assert.equal(run([mk('雞胸肉', 'poultry', 'fridge')], rec({ seasonings: ['味噌'] }), { ...S, seasonings: ['味噌'] }).recipes.length, 1);
   const items = [mk('雞胸肉', 'poultry', 'fridge')], s = { ...S, equipment: ['壓力鍋'] };
   assert.deepEqual(R.recipeRequest(items, s, 20, [], T).payload.equipment, ['壓力鍋']);
   assert.equal(run(items, rec({ equipment: ['壓力鍋'] }), s).recipes.length, 1);

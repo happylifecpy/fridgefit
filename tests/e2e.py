@@ -131,6 +131,12 @@ def F6_自訂廚具(b):
     assert on('壓力鍋') == 'true' and on('<b>舒肥機') == 'true'; t.shot('tool2')
     t.click('壓力鍋', exact=True); assert t.p.get_by_role('button', name='壓力鍋', exact=True).count() == 0; t.click('儲存設定'); t.see('設定儲存好了'); return t
 @case
+def F6_自訂調味料(b):
+    t = T(b); on = lambda n: t.p.get_by_role('button', name=n, exact=True).get_attribute('aria-pressed'); t.click('個人設定'); t.p.fill('#kcalGoal', '2000'); t.click('其他調味料'); t.click('加入', exact=True); t.see('請輸入調味料名稱')
+    t.p.fill('#tool', '味噌'); t.shot('sauce'); t.p.keyboard.press('Enter'); assert on('味噌') == 'true' and t.p.input_value('#kcalGoal') == '2000'
+    t.click('其他調味料'); t.p.fill('#tool', '泡菜醬'); t.click('其他廚具'); assert on('泡菜醬') == 'true'; t.p.fill('#tool', '壓力鍋'); t.click('儲存設定'); t.see('設定儲存好了'); t.p.reload(); t.see('先吃這些'); t.click('個人設定')
+    assert all(on(x) == 'true' for x in ('味噌', '泡菜醬', '壓力鍋', '油')) and t.p.input_value('#kcalGoal') == '2000'; t.shot('sauce2'); t.click('味噌', exact=True); assert t.p.get_by_role('button', name='味噌', exact=True).count() == 0; return t
+@case
 def F0_右上角帳號(b):
     for w, h in [(320, 640), (390, 844), (1280, 900)]:
         t = T(b, w=w, h=h); t.no('demo@example.com'); t.click('你的帳號'); t.see('示範使用者'); t.see('demo@example.com'); t.shot(f'account{w}')

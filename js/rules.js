@@ -13,6 +13,8 @@ export const LOCS = { fridge: '冷藏', freezer: '冷凍', room: '常溫' };
 export const EQUIPMENT = ['瓦斯爐或電磁爐', '電鍋', '氣炸鍋', '烤箱', '微波爐'];
 export const MAX_EQUIPMENT = 10; // 內建加自訂，和 firestore.rules 的上限一致
 export const SEASONINGS = ['油', '鹽', '醬油', '胡椒', '蒜頭', '米酒', '辣椒', '麻油', '咖哩粉'];
+// 調味料上限比 firestore.rules 的 20 少 1，留一格放熱量目標（見 packSettings）
+export const OTHER = { equipment: { word: '廚具', max: MAX_EQUIPMENT, eg: '壓力鍋' }, seasonings: { word: '調味料', max: 19, eg: '味噌' } };
 export const DEFAULT_SETTINGS = { equipment: [], seasonings: ['油', '鹽', '醬油', '胡椒', '蒜頭'], avoid: '', goal: null, kcalGoal: null };
 // 每項營養：名稱、單位、一筆最多填多少。順序就是畫面順序。
 export const NUTS = [
@@ -92,12 +94,12 @@ export function groupItems(items, t = today()) {
 }
 export const daysText = (d) => (d < 0 ? `過 ${-d} 天` : d === 0 ? '今天到期' : `剩 ${d} 天`);
 
-// 加一種自訂廚具。回傳新清單，或說明為什麼不能加。
-export function addEquipment(list, raw) {
-  const name = text(raw, 12);
-  if (!name) return { error: '請輸入廚具名稱。' };
+// 加一種自訂的廚具或調味料。回傳新清單，或說明為什麼不能加。
+export function addOther(list, raw, key = 'equipment') {
+  const name = text(raw, 12), { word, max } = OTHER[key];
+  if (!name) return { error: `請輸入${word}名稱。` };
   if (list.includes(name)) return { list };
-  if (list.length >= MAX_EQUIPMENT) return { error: `最多選 ${MAX_EQUIPMENT} 種廚具。` };
+  if (list.length >= max) return { error: `最多選 ${max} 種${word}。` };
   return { list: [...list, name] };
 }
 
