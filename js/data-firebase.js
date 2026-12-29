@@ -1,6 +1,6 @@
 // 正式資料版：介面和 data-mock.js 完全相同。
 import { CONFIG } from './config.js';
-import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS, photoWait } from './rules.js';
+import { today, withRetry, DEFAULT_SETTINGS, MAX_FAVS, photoWait, packLog, unpackLog } from './rules.js';
 import { photoPrompt, photoSchema, recipePrompt, recipeSchema, chatSystem } from './ai.js';
 import * as F from '../vendor/firebase.js';
 
@@ -40,7 +40,7 @@ export const db = {
   },
   async saveSettings({ equipment, seasonings, avoid, goal }) { await F.setDoc(user(), { equipment, seasonings, avoid, goal }); },
   async getItems() { return (await F.getDocs(F.collection(fs, 'fridges', me(), 'items'))).docs.map((d) => ({ ...d.data(), id: d.id })); },
-  async getLogs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'cookLogs'), F.orderBy('at', 'desc'), F.limit(200)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
+  async getLogs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'cookLogs'), F.orderBy('at', 'desc'), F.limit(200)))).docs.map((d) => unpackLog({ ...d.data(), id: d.id })); },
   async getFavs() { return (await F.getDocs(F.query(F.collection(fs, 'users', me(), 'favorites'), F.orderBy('savedAt', 'desc'), F.limit(MAX_FAVS)))).docs.map((d) => ({ ...d.data(), id: d.id })); },
   async addFav({ id, ...rest }) { await F.setDoc(fav(id), rest); },
   async dropFav(id) { const b = F.writeBatch(fs); b.delete(fav(id)); await b.commit(); },
@@ -48,7 +48,7 @@ export const db = {
     const b = F.writeBatch(fs);
     set.forEach(({ id, name, qty, cat, loc, bought, expires, partial }) => b.set(item(id), { name, qty, cat, loc, bought, expires, partial }));
     del.forEach((id) => b.delete(item(id)));
-    if (l) { const { id, ...rest } = l; b.set(log(id), rest); }
+    if (l) { const { id, ...rest } = packLog(l); b.set(log(id), rest); }
     if (delLog) b.delete(log(delLog));
     await b.commit();
   },

@@ -1,6 +1,6 @@
 // 示範資料版：資料只存在這台裝置的瀏覽器，AI 結果是預先寫好的。
 import { CONFIG } from './config.js';
-import { today, addDays, makeItem, DEFAULT_SETTINGS } from './rules.js';
+import { today, addDays, makeItem, DEFAULT_SETTINGS, packLog, unpackLog } from './rules.js';
 export const DEMO_CODE = 'DEMO-2026';
 const V = 'ff1:'; // 版本號：資料格式改變時換掉
 const mem = new Map();
@@ -46,6 +46,7 @@ const BOOK = [
   { name: '電鍋香菇雞', minutes: 30, protein: 43, kcal: 300, need: { 雞胸: '1 片', 菇: '半包', 蘿蔔: '半根' }, seasonings: ['鹽', '醬油', '蒜頭'], equipment: ['電鍋'], steps: [['切', '雞胸肉和紅蘿蔔切塊，菇剝開，加醬油和蒜頭拌勻。'], ['電鍋，20 分鐘', '外鍋 1 杯水，按下開關，跳起來再悶 5 分鐘，到雞肉切開沒有粉紅色。']] },
 ];
 function cook(p) {
+  db.lastPlan = { meal: p.meal, minutes: p.minutes }; // 測試用
   const find = (n) => p.ingredients.find((i) => i.name.includes(n));
   const recipes = BOOK.filter((r) => r.minutes <= p.minutes && !p.exclude.includes(r.name) && Object.keys(r.need).every(find)
     && r.equipment.every((e) => p.equipment.includes(e)))
@@ -79,7 +80,7 @@ export const db = {
   async getSettings() { return store.get(key('settings'), null); },
   async saveSettings(s) { store.set(key('settings'), { ...DEFAULT_SETTINGS, ...s }); },
   async getItems() { return Object.values(store.get(key('items'), {})); },
-  async getLogs() { return Object.values(store.get(key('logs'), {})); },
+  async getLogs() { return Object.values(store.get(key('logs'), {})).map(unpackLog); },
   async getFavs() { return Object.values(store.get(key('favs'), {})).sort((a, b) => b.savedAt - a.savedAt); },
   async addFav(f) { store.set(key('favs'), { ...store.get(key('favs'), {}), [f.id]: f }); },
   async dropFav(id) { const m = { ...store.get(key('favs'), {}) }; delete m[id]; store.set(key('favs'), m); },
@@ -87,7 +88,7 @@ export const db = {
   async commit({ set = [], del = [], log = null, delLog = null }) {
     const items = store.get(key('items'), {}), logs = store.get(key('logs'), {});
     set.forEach((i) => { items[i.id] = i; }); del.forEach((id) => { delete items[id]; });
-    if (log) logs[log.id] = log; if (delLog) delete logs[delLog];
+    if (log) logs[log.id] = packLog(log); if (delLog) delete logs[delLog];
     store.set(key('items'), items); store.set(key('logs'), logs);
   },
   async getUsage() { return store.get(key(`usage:${today()}`), { photo: 0, recipe: 0, chat: 0 }); },

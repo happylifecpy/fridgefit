@@ -67,6 +67,12 @@ h1:focus{outline:none}
 @keyframes slide{from{transform:translateX(0)}to{transform:translateX(150%)}}
 .center{text-align:center}
 /* 料理 */
+.planner{margin-bottom:18px}.planner .seg{margin-bottom:14px}.planner>.btn{margin-top:14px}
+.time{border:2px solid #7C9DA3;border-radius:16px;background:var(--white);padding:10px 12px 12px}
+.top-line{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px}.top-line output{font-size:24px;line-height:1.3;font-weight:900}
+.dial{display:flex;align-items:center;gap:10px;margin-top:4px}.dial button{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:var(--white);font-size:24px;line-height:1;font-weight:700;padding:0}.dial button:disabled{opacity:.35}
+.dial input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--ink)}
+.for{font-size:18px;font-weight:700;margin-bottom:10px}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
 .seg button{min-height:48px;border-radius:24px;border:2px solid var(--ink);background:var(--white);font-size:17px;font-weight:700;padding:0 4px}
 .recipe{display:block;width:100%;text-align:left;border:0;background:var(--white);border-radius:8px;padding:14px 16px 15px;margin-bottom:12px}
@@ -198,6 +204,7 @@ h1:focus{outline:none}
 .work{display:flex;flex-direction:column;gap:18px}.work .note{background:var(--ice)}
 .links ul{margin-top:2px}.links a{display:flex;align-items:center;gap:10px;min-height:48px;text-decoration:none}.links b{text-decoration:underline;text-underline-offset:4px}.links span{flex:1;min-width:0;font-size:15px}
 .side>.note{margin:0!important}
+.tl .cell{flex-wrap:wrap}.tl .cell .main{flex:1 1 0;min-width:0}.logacts{flex-basis:100%;display:flex;align-items:center;gap:14px;padding:2px 0 6px}
 /* 紀錄圖表 */
 .chart h2{font-size:16px}.say:not(form){display:block;font-size:22px;line-height:1.35;font-weight:900;word-break:keep-all;overflow-wrap:anywhere}
 .keys{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:14px}.keys span{display:inline-flex;align-items:center;gap:6px}

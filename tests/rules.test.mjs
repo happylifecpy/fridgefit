@@ -122,6 +122,22 @@ test('收藏：存下完整做法，再打開時對照現在的冰箱', () => {
   assert.deepEqual(R.fromFav(f, [old, other], S, T).missing.includes('雞胸肉'), true); assert.equal(R.fromFav(f, [old, near], S, T).uses.find((u) => u.name === '雞胸肉').id, near.id);
   assert.deepEqual(R.fromFav(f, items, { ...S, avoid: '雞胸、花生' }, T).avoided, ['雞胸']);
 });
+test('哪一餐與時間：依台灣時間猜、時間限制 5 到 90、會傳給 AI', () => {
+  const at = (h) => R.mealNow(Date.parse(`2026-12-29T${h}:00+08:00`));
+  assert.deepEqual(['03:59', '04:00', '09:59', '10:00', '15:59', '16:00', '23:00'].map(at), ['晚餐', '早餐', '早餐', '午餐', '午餐', '晚餐', '晚餐']);
+  assert.deepEqual([null, '', 'x', 1, 47, 48, 500, -5].map(R.readMinutes), [20, 20, 20, 5, 45, 50, 90, 5]);
+  const items = [mk('雞胸肉', 'poultry', 'fridge')]; assert.equal(R.recipeRequest(items, S, 45, [], T, '早餐').payload.meal, '早餐');
+  const r = run(items, rec({ minutes: 45, ingredients: [{ id: 'i1', amount: '1 片' }] }), S, 45).recipes[0], f = R.toFav(r);
+  assert.equal(f.minutes, null); assert.equal(R.fromFav(f, items, S, T).minutes, 45); assert.equal(R.fromFav(R.toFav({ ...r, minutes: 18 }), items, S, T).minutes, 18);
+});
+test('從紀錄收藏：做法跟著紀錄存，修改紀錄也不會不見', () => {
+  const items = [mk('雞胸肉', 'poultry', 'fridge')], r = run(items, rec({ ingredients: [{ id: 'i1', amount: '1 片' }] })).recipes[0];
+  const l = R.cookLog(r, Date.parse('2026-12-29T12:00:00+08:00')), p = R.packLog(l);
+  assert.deepEqual(Object.keys(p).sort(), ['at', 'date', 'id', 'kcal', 'kind', 'name', 'protein', 'used']); assert.equal(p.used.length, 2); assert.deepEqual(R.unpackLog(p), l);
+  assert.deepEqual(R.unpackLog({ name: '舊紀錄', used: ['蛋'] }), { name: '舊紀錄', used: ['蛋'] });
+  const e = R.makeLog({ ...l, time: '12:00', protein: '40', kcal: '' }, Date.parse('2026-12-29T13:00:00+08:00')).log; assert.deepEqual(e.recipe, l.recipe);
+  const f = R.fromFav(l.recipe, items, S, T); assert.equal(f.steps.length, r.steps.length); assert.equal(R.toFav(f).id, l.recipe.id);
+});
 test('自訂廚具：去空白、不重複、最多 10 種、會傳給 AI 也能通過檢查', () => {
   assert.deepEqual(R.addEquipment(['電鍋'], '  壓力鍋 ').list, ['電鍋', '壓力鍋']);
   assert.deepEqual(R.addEquipment(['電鍋'], '電鍋').list, ['電鍋']);

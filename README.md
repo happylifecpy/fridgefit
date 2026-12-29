@@ -45,5 +45,6 @@ python tests/e2e.py
 ## 之後要擴充
 
 - 健身紀錄：新增 `users/{uid}/workouts`，用日期和 `cookLogs` 的蛋白質紀錄對起來。
+- 煮過的菜會把做法存進 `cookLogs` 的 `used` 最後一項（`packLog`／`unpackLog`），從紀錄收藏時用。
 - 常吃的「再記一次」是從 `cookLogs` 即時整理，沒有另外存。
 - 共用冰箱：冰箱是獨立的 `fridges/{id}`，把室友加進 `memberUids`，並調整安全規則。

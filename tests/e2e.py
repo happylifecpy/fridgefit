@@ -1,3 +1,4 @@
+import re
 """模擬真人操作的測試（示範資料版）。執行：python tests/e2e.py"""
 import http.server, threading, functools, os, sys, struct, zlib, tempfile
 from playwright.sync_api import sync_playwright, expect
@@ -26,7 +27,11 @@ class T:
         if setup:
             s.click(which); s.p.fill('#code', 'DEMO-2026'); s.click('進入 FridgeFit')
             s.click('瓦斯爐或電磁爐'); s.click('儲存設定'); s.see('我的冰箱')
-    def click(s, name, n=0, exact=False): s.p.get_by_role('button', name=name, exact=exact).nth(n).click()
+    def think(s, minutes):  # 調時間，再按「幫我想 3 道」
+        s.p.locator('#mins').evaluate("(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}", str(minutes)); s.click('幫我想 3 道')
+    def click(s, name, n=0, exact=False):
+        if re.fullmatch(r'\d+ 分鐘', name): return s.think(int(name[:-3]))
+        s.p.get_by_role('button', name=name, exact=exact).nth(n).click()
     def see(s, t): expect(s.p.get_by_text(t).first).to_be_visible()
     def no(s, t): expect(s.p.get_by_text(t)).to_have_count(0)
     def shot(s, n):
@@ -95,7 +100,7 @@ def F3_過期提醒(b):
     t.click('移除嫩豆腐'); t.see('嫩豆腐移除了'); t.p.reload(); t.see('先吃這些'); t.no('已過估計期限'); return t
 @case
 def F4_推薦料理(b):
-    t = T(b); t.click('讓我煮！'); t.see('想花幾分鐘？'); t.click('20 分鐘'); t.see('蒜香雞胸炒青江菜'); assert t.p.locator('.recipe').count() == 3; t.see('先用掉'); t.shot('cook')
+    t = T(b); t.click('讓我煮！'); t.see('要煮哪一餐？'); t.click('20 分鐘'); t.see('蒜香雞胸炒青江菜'); assert t.p.locator('.recipe').count() == 3; t.see('先用掉'); t.shot('cook')
     txt = t.p.locator('.cook').inner_text(); assert '嫩豆腐' not in txt and '約 42 克' in txt and '大卡' in txt
     t.click('換一批'); t.p.wait_for_timeout(300); assert '蒜香雞胸炒青江菜' not in t.p.locator('.cook').inner_text(); t.shot('nomore')
     t.click('10 分鐘'); t.see('五顆蛋番茄烘蛋'); t.no('微波蒸蛋雞胸'); return t
@@ -145,7 +150,7 @@ def F7_手機聊天室(b):
     t.p.fill('#say', '<b>沒有醬油</b>怎麼辦'); t.p.keyboard.press('Enter'); t.see('可以換！'); assert t.p.locator('.talk b').count() == 0 and t.p.locator('.talk li').count() == 4; t.shot('chat1')
     for i in range(3): t.p.fill('#say', f'沒有這個{i}'); t.click('送出'); expect(t.p.locator('.talk li')).to_have_count(6 + 2 * i); expect(t.p.locator('.talk .bar')).to_have_count(0)
     a = t.p.locator('.talk li').last.bounding_box(); f = t.p.locator('.say').bounding_box(); assert a['y'] + min(a['height'], 60) <= f['y'], (a, f)
-    t.p.go_back(); expect(t.p.locator('.room')).to_have_count(0); t.see('先吃這些'); t.click('問問冰箱'); t.click('關閉聊天室'); expect(t.p.locator('.room')).to_have_count(0); t.click('讓我煮！'); t.see('想花幾分鐘？'); return t
+    t.p.go_back(); expect(t.p.locator('.room')).to_have_count(0); t.see('先吃這些'); t.click('問問冰箱'); t.click('關閉聊天室'); expect(t.p.locator('.room')).to_have_count(0); t.click('讓我煮！'); t.see('要煮哪一餐？'); return t
 @case
 def F7_聊天失敗與上限(b):
     t = T(b, '&chat=error'); t.click('問問冰箱'); t.p.fill('#say', '哈囉'); t.click('送出'); t.see('這次沒有回答成功'); t.click('再試一次'); t.see('這次沒有回答成功'); t.p.fill('#say', '換一題'); t.click('送出'); t.p.wait_for_timeout(150); assert t.p.locator('.talk .mine').all_inner_texts()[0].endswith('換一題') and t.p.locator('.talk li').count() == 1
@@ -178,6 +183,15 @@ def F11_收藏料理(b):
     t.click('收藏', exact=True); t.see('取消收藏了'); t.click('復原'); t.p.wait_for_timeout(100); assert t.p.locator('#fav').get_attribute('aria-pressed') == 'true'; t.click('收藏', exact=True); t.click('返回'); t.see('還沒有收藏')
     return t
 @case
+def F11_煮過再從紀錄收藏(b):
+    t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); t.click('我煮了'); t.click('更新冰箱'); t.see('到紀錄收藏'); t.p.reload(); t.see('這週吃完')
+    t.click('飲食紀錄'); b1 = t.p.get_by_role('button', name='收藏蒜香雞胸炒青江菜'); t.shot('logfav0'); assert b1.get_attribute('aria-pressed') == 'false'; b1.click(); t.see('收藏好了'); t.see('已收藏'); t.shot('logfav')
+    t.click('看蒜香雞胸炒青江菜的做法'); assert t.p.locator('.steps li').count() == 4 and t.p.locator('#fav').get_attribute('aria-pressed') == 'true'; t.see('冰箱沒有'); t.click('返回'); t.see('今天')
+    t.p.locator('.tl .main').first.click(); t.p.fill('#protein', '50'); t.click('儲存'); t.see('記好了'); t.see('已收藏')
+    t.p.reload(); t.click('收藏的料理'); t.see('蒜香雞胸炒青江菜'); assert t.p.locator('.recipe').count() == 1
+    t.click('飲食紀錄'); b1.click(); t.see('取消收藏了'); t.click('復原'); t.see('已收藏'); b1.click(); t.see('取消收藏了'); t.click('收藏的料理'); t.see('還沒有收藏')
+    t.click('飲食紀錄'); t.click('記一筆'); t.p.fill('#food', '便當'); t.click('儲存'); assert t.p.locator('.logacts').count() == 1; return t
+@case
 def F12_再記一次(b):
     t = T(b); t.click('飲食紀錄'); t.no('再記一次')
     for n, g in [('<b>乳清', '24'), ('雞腿便當', '35')]: t.click('記一筆'); t.p.fill('#food', n); t.p.fill('#protein', g); t.click('儲存'); t.see('記好了')
@@ -185,7 +199,7 @@ def F12_再記一次(b):
 @case
 def F13_分頁切換(b):
     t = T(b); tabs = t.p.locator('.tabs button'); assert tabs.count() == 5; cur = lambda: t.p.locator('.tabs [aria-current=page]').get_attribute('aria-label')
-    for name, text in [('讓我煮！', '想花幾分鐘？'), ('飲食紀錄', '還沒有紀錄'), ('收藏的料理', '還沒有收藏'), ('我的冰箱', '先吃這些')]: t.click(name); t.see(text); assert cur() == name
+    for name, text in [('讓我煮！', '要煮哪一餐？'), ('飲食紀錄', '還沒有紀錄'), ('收藏的料理', '還沒有收藏'), ('我的冰箱', '先吃這些')]: t.click(name); t.see(text); assert cur() == name
     t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); expect(tabs).to_have_count(0); t.click('返回'); assert cur() == '讓我煮！'
     a = t.p.locator('.tabs').bounding_box(); assert a['y'] + a['height'] <= 845, a; return t
 @case
@@ -202,6 +216,14 @@ def F1_電腦版拖照片進來(b):
     import base64; data = base64.b64encode(open(PHOTO, 'rb').read()).decode()
     drop = lambda: t.p.evaluate('''async d=>{const b=await (await fetch('data:image/png;base64,'+d)).blob();const x=new DataTransfer();x.items.add(new File([b],'a.png',{type:'image/png'}));for(const n of ['dragover','drop'])document.body.dispatchEvent(new DragEvent(n,{dataTransfer:x,bubbles:true,cancelable:true}))}''', data)
     drop(); t.see('看到 5 樣食材'); t.click('加入冰箱'); t.see('加入了 5 樣食材'); t.shot('homewide'); drop(); t.p.wait_for_timeout(200); t.see('先吃這些'); return t
+@case
+def F4_早午晚餐和時間(b):
+    t = T(b); t.click('讓我煮！'); plan = lambda: t.p.evaluate("import('./js/data-mock.js').then(m=>m.db.lastPlan)"); on = lambda: t.p.locator('.planner .seg [aria-pressed=true]').inner_text()
+    assert on() in ('早餐', '午餐', '晚餐') and t.p.locator('#minsText').inner_text() == '20 分鐘'; t.click('早餐'); assert on() == '早餐'; assert t.p.locator('.recipe').count() == 0
+    t.click('多 5 分鐘'); t.see('25 分鐘'); t.shot('plan'); t.click('幫我想 3 道'); t.see('早餐，25 分鐘以內'); assert plan() == {'meal': '早餐', 'minutes': 25}; assert t.p.get_by_role('button', name='幫我想 3 道').count() == 0; t.shot('planned')
+    t.click('午餐'); assert t.p.get_by_role('button', name='換一批').count() == 0; t.see('早餐，25 分鐘以內'); t.click('幫我想 3 道'); t.see('午餐，25 分鐘以內'); t.click('換一批'); t.p.wait_for_timeout(200); assert plan()['meal'] == '午餐'
+    t.think(90); t.see('午餐，90 分鐘以內'); assert t.p.get_by_role('button', name='多 5 分鐘').is_disabled(); t.p.locator('#mins').focus(); t.p.keyboard.press('ArrowLeft'); t.see('85 分鐘'); assert t.p.evaluate('document.activeElement.id') == 'mins'
+    t.p.reload(); t.see('先吃這些'); t.click('讓我煮！'); assert t.p.locator('#minsText').inner_text() == '85 分鐘'; return t
 @case
 def F8_影片和食譜連結(b):
     t = T(b); t.click('讓我煮！'); t.click('20 分鐘'); t.click('蒜香雞胸炒青江菜'); a = t.p.locator('.links a'); assert a.count() == 3

@@ -1,5 +1,10 @@
 // 業務規則：不碰畫面、不碰網路，方便單獨測試。
 export const SOON_DAYS = 2;
+export const MEALS = ['早餐', '午餐', '晚餐'];
+export const TIME = { min: 5, max: 90, step: 5, start: 20 }; // 想花幾分鐘煮
+export const readMinutes = (v) => { const n = Number(v); return v == null || v === '' || Number.isNaN(n) ? TIME.start : Math.min(TIME.max, Math.max(TIME.min, Math.round(n / TIME.step) * TIME.step)); };
+// 沒選的話，依台灣時間猜：4 到 10 點早餐、10 到 16 點午餐，其他是晚餐
+export const mealNow = (ms = Date.now()) => { const h = Number(clock(ms).slice(0, 2)); return h >= 4 && h < 10 ? '早餐' : h >= 10 && h < 16 ? '午餐' : '晚餐'; };
 export const MIN_PROTEIN = 30;
 export const MAX_PHOTO_ITEMS = 30;
 export const MAX_PHOTOS = 5; // 一次最多幾張，合併成一次辨識
@@ -127,14 +132,14 @@ export function usableItems(items, settings, t = today()) {
   return items.filter((i) => daysLeft(i, t) >= 0 && !hitsAvoid(i.name, avoid));
 }
 
-export function recipeRequest(items, settings, minutes, exclude = [], t = today()) {
+export function recipeRequest(items, settings, minutes, exclude = [], t = today(), meal = '晚餐') {
   const list = usableItems(items, settings, t).sort((a, b) => a.expires.localeCompare(b.expires));
   const ids = new Map();
   const ingredients = list.map((i, n) => {
     ids.set(`i${n + 1}`, i.id);
     return { id: `i${n + 1}`, name: i.name, amount: i.partial ? `${i.qty || ''}（剩一些）` : i.qty, category: CATS[i.cat].label, storage: LOCS[i.loc], daysLeft: daysLeft(i, t) };
   });
-  return { ids, payload: { minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
+  return { ids, payload: { meal, minutes, ingredients, equipment: settings.equipment, seasonings: settings.seasonings, avoid: splitAvoid(settings.avoid), exclude } };
 }
 
 // 用搜尋連結，不讓 AI 給網址，避免出現不存在的假連結。
@@ -171,7 +176,7 @@ const twTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour:
 export const clock = (ms) => twTime.format(new Date(ms));
 const num = (v, max) => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : NaN; };
 // 表單 -> 一筆紀錄。蛋白質和熱量可以不填。
-export function makeLog({ id, kind, name, date, time, protein, kcal, used }, now = Date.now()) {
+export function makeLog({ id, kind, name, date, time, protein, kcal, used, recipe }, now = Date.now()) {
   const n = text(name, 30), p = num(protein, 500), k = num(kcal, 9999);
   if (!n) return { error: '請輸入吃了什麼。', field: 'food' };
   if (!isDate(date) || !/^\d{2}:\d{2}$/.test(time ?? '')) return { error: '請選日期和時間。', field: 'day' };
@@ -179,7 +184,7 @@ export function makeLog({ id, kind, name, date, time, protein, kcal, used }, now
   if (at > now + 60000) return { error: '時間還沒到，不能先記。', field: 'day' };
   if (Number.isNaN(p)) return { error: '蛋白質請填 0 到 500 的數字，或留空。', field: 'protein' };
   if (Number.isNaN(k)) return { error: '熱量請填 0 到 9999 的數字，或留空。', field: 'kcal' };
-  return { log: { id: id ?? newId(), kind: kind === 'cook' ? 'cook' : 'ate', name: n, date, at, protein: p, kcal: k, used: used ?? [] } };
+  return { log: { id: id ?? newId(), kind: kind === 'cook' ? 'cook' : 'ate', name: n, date, at, protein: p, kcal: k, used: used ?? [], ...(recipe && { recipe }) } };
 }
 // 每日蛋白質目標：留空就是不設定
 export function readGoal(v) {
@@ -204,7 +209,8 @@ export function usuals(logs) {
 export const logAgain = (u, now = Date.now()) => ({ id: newId(), kind: 'ate', name: u.name, date: today(new Date(now)), at: now, protein: u.protein, kcal: u.kcal, used: [] });
 
 /* ---------- 收藏料理 ---------- */
-export const toFav = (r, now = Date.now()) => ({ id: newId(), name: r.name, minutes: r.minutes, protein: r.protein, kcal: r.kcal, seasonings: r.seasonings, steps: r.steps, uses: r.uses.map(({ name, amount, cat }) => ({ name, amount, cat })), savedAt: now });
+// 資料庫規則的 minutes 上限是 30。超過的另外記在 uses 第一項，就不用改線上的規則。
+export const toFav = (r, now = Date.now()) => ({ id: r.favId ?? newId(), name: r.name, minutes: r.minutes > 30 ? null : r.minutes, protein: r.protein, kcal: r.kcal, seasonings: r.seasonings, steps: r.steps, uses: r.uses.map(({ name, amount, cat }, n) => ({ name, amount, cat, ...(n === 0 && r.minutes > 30 && { total: r.minutes }) })), savedAt: now });
 // 收藏 -> 可以煮的料理：對照現在冰箱裡還沒過期的食材，先用快到期的
 export function fromFav(f, items, settings, t = today()) {
   const left = items.filter((i) => daysLeft(i, t) >= 0).sort((a, b) => a.expires.localeCompare(b.expires));
@@ -212,7 +218,15 @@ export function fromFav(f, items, settings, t = today()) {
   const ids = f.uses.map((u) => take((i) => i.name === u.name)); // 名字完全一樣的先配對
   const uses = f.uses.map((u, n) => ({ ...u, id: ids[n] ?? take((i) => i.cat === u.cat && (i.name.includes(u.name) || u.name.includes(i.name))) }));
   const avoid = splitAvoid(settings.avoid), all = [f.name, ...f.uses.map((u) => u.name), ...f.steps.map((x) => `${x.title} ${x.text}`)].join(' ');
-  return { ...f, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat)) };
+  return { ...f, minutes: f.minutes ?? f.uses[0]?.total ?? 30, favId: f.id, uses, missing: uses.filter((u) => !u.id).map((u) => u.name), avoided: avoid.filter((a) => hitsAvoid(all, [a])), raw: doneness(f.uses.map((u) => u.cat)) };
+}
+// 煮好的紀錄會連做法一起存，之後才能從紀錄收藏。和收藏用同一個 id，才知道收藏過了沒。
+export const cookLog = (r, now = Date.now()) => ({ id: newId(), kind: 'cook', date: today(new Date(now)), at: now, name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name), recipe: toFav(r, now) });
+// 資料庫規則沒有 recipe 欄位，所以存的時候放在 used 最後一項，讀出來再分開
+export const packLog = ({ recipe, ...l }) => (recipe ? { ...l, used: [...(l.used ?? []), { recipe }] } : l);
+export function unpackLog(l) {
+  const used = l.used ?? [], recipe = used.find((u) => u?.recipe)?.recipe;
+  return { ...l, used: used.filter((u) => typeof u === 'string'), ...(recipe && { recipe }) };
 }
 export function dayTitle(d, t = today()) {
   const gap = diffDays(t, d);

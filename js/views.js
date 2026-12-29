@@ -48,7 +48,7 @@ const account = (s) => `<div class="account"><button type="button" class="iconbt
 const TABS = [['home', '冰箱', '我的冰箱'], ['cook', '讓我煮！', '讓我煮！'], ['diary', '紀錄', '飲食紀錄'], ['favs', '收藏', '收藏的料理'], ['chat', '聊天', '問問冰箱']];
 export const frame = (s, html) => {
   if (!s.settings || s.view === 'fatal') return html;
-  const at = ['diary', 'logForm'].includes(s.view) ? 'diary' : s.view === 'favs' || (s.view === 'recipe' && s.recipeFrom) ? 'favs' : 'home';
+  const at = ['diary', 'logForm'].includes(s.view) || (s.view === 'recipe' && s.recipeFrom === 'diary') ? 'diary' : s.view === 'favs' || (s.view === 'recipe' && s.recipeFrom) ? 'favs' : 'home';
   const nav = [['home', '我的冰箱'], ['diary', '飲食紀錄'], ['favs', '收藏的料理']].map(([k, t]) => btn(t, k, 'navlink', at === k ? 'aria-current="page"' : '')).join('');
   const bar = `<header class="bar-top ${s.view === 'home' ? 'athome' : ''}"><div><b class="logo">FridgeFit</b>${s.view === 'home' ? '<h1 tabindex="-1">我的冰箱</h1>' : ''}<nav aria-label="主選單">${nav}</nav><div class="corner">${s.view === 'home' && !s.items.length ? btn('加入食材', 'add', 'btn mini wideonly') : btn('加入食材', 'add', 'btn mini')}<button type="button" class="btn line mini asknav" data-act="chat">${svg(LINE.chat, 22)}問問冰箱</button><button type="button" class="iconbtn" data-act="settings" aria-label="個人設定">${svg(LINE.gear, 26)}</button>${account(s)}</div></div></header>`;
   const tabs = TABS.some(([k]) => k === s.view) ? `<nav class="tabs" aria-label="分頁">${TABS.map(([k, t, full]) => `<button type="button" data-act="${k}" aria-label="${full}" ${s.view === k ? 'aria-current="page"' : ''}>${svg(LINE[k], 26)}<span>${t}</span></button>`).join('')}</nav>` : '';
@@ -63,7 +63,7 @@ const today = (s) => {
   const d = R.groupLogs(s.logs).find((x) => x.date === R.today()), goal = s.settings.goal, n = d?.protein ?? 0, again = R.usuals(s.logs)[0];
   return `<section class="today" aria-label="今天的蛋白質"><div class="sum"><div><h2>今天的蛋白質</h2><p class="num"><b>${n}</b>${goal ? `／${goal}` : ''} 克</p></div>${goal ? `<b class="left">${n >= goal ? '達標了' : `還差 ${goal - n} 克`}</b>` : btn('設定目標', 'settings', 'link')}</div>${goal ? `<div class="meter" aria-hidden="true"><i style="width:${Math.min(100, (n / goal) * 100)}%"></i></div>` : ''}${d ? `<ul>${d.list.slice(0, 4).map((l) => `<li><span>${R.clock(l.at)}</span><span>${esc(l.name)}</span><b>${l.protein == null ? '沒填' : `${l.protein} 克`}</b></li>`).join('')}</ul>${d.unknown ? `<p class="miss">有 ${d.unknown} 筆沒填克數</p>` : ''}` : '<p class="miss">今天還沒有紀錄。外食也可以先記。</p>'}<div class="acts">${btn('記一筆', 'new-log', 'btn ghost')}${again ? btn(`再記一次${esc(again.name)}`, 'again', 'btn ghost', `data-name="${esc(again.name)}"`) : ''}</div></section>`;
 };
-const HOW = [['買菜回來，拍一張', '食材攤開，不要疊在一起。'], ['看一下清單', '名稱或日期不對就改，再放進冰箱。'], ['選 10、20 或 30 分鐘', '會用冰箱裡的食材想 3 道高蛋白料理。']];
+const HOW = [['買菜回來，拍一張', '食材攤開，不要疊在一起。'], ['看一下清單', '名稱或日期不對就改，再放進冰箱。'], ['選哪一餐和時間', '會用冰箱裡的食材想 3 道高蛋白料理。']];
 const ghosts = (ids) => `<div class="ghosts" aria-hidden="true">${ids.map((i) => icon(i, 66)).join('')}</div>`;
 export const home = (s) => {
   const g = R.groupItems(s.items), cold = (i) => i.loc === 'freezer', keep = (l) => l.filter((i) => !cold(i));
@@ -90,9 +90,13 @@ export const chat = (s) => {
 
 // 收藏的料理
 const star = (on) => svg(LINE.favs, 20, 2.2).replace('fill="none"', on ? 'fill="currentColor"' : 'fill="none"');
-export const favs = (s) => page(top('收藏的料理', ''), s.favs.length ? main(`<div class="cards">${s.favs.map((f) => R.fromFav(f, s.items, s.settings)).map((r) => recipeCard(s, r, `data-act="open-fav" data-id="${esc(r.id)}"`, `<span class="${r.missing.length ? 'lack' : 'lack all'}">${r.missing.length ? `冰箱沒有${r.missing.map(esc).join('、')}` : '食材都有'}</span>`)).join('')}</div><p class="small">打開收藏不會用到 AI 次數。已過估計期限的食材不算在內。</p>`) : show(['egg', 'broccoli', 'salmon'], 'margin-top:40px') + main('<h2 class="big">還沒有收藏</h2><p class="lead">煮到好吃的，在料理頁按「收藏」就會留在這裡。</p>'), '', 'full');
+export const favs = (s) => page(top('收藏的料理', ''), s.favs.length ? main(`<div class="cards">${s.favs.map((f) => R.fromFav(f, s.items, s.settings)).map((r) => recipeCard(s, r, `data-act="open-fav" data-id="${esc(r.id)}"`, `<span class="${r.missing.length ? 'lack' : 'lack all'}">${r.missing.length ? `冰箱沒有${r.missing.map(esc).join('、')}` : '食材都有'}</span>`)).join('')}</div><p class="small">打開收藏不會用到 AI 次數。已過估計期限的食材不算在內。</p>`) : show(['egg', 'broccoli', 'salmon'], 'margin-top:40px') + main('<h2 class="big">還沒有收藏</h2><p class="lead">煮過覺得好吃，到「紀錄」找那道菜按「收藏」，做法就會留在這裡。</p>'), '', 'full');
 
 // 飲食紀錄
+const logActs = (s, l) => {
+  const on = s.favs.some((f) => f.id === l.recipe.id);
+  return `<div class="logacts"><button type="button" class="favbtn" id="fav-${esc(l.id)}" data-act="fav-log" data-id="${esc(l.id)}" aria-label="收藏${esc(l.name)}" ${pressed(on)}>${star(on)}${on ? '已收藏' : '收藏'}</button>${btn('看做法', 'log-recipe', 'link', `data-id="${esc(l.id)}" aria-label="看${esc(l.name)}的做法"`)}</div>`;
+};
 const nutri = (l) => [l.protein != null && `約 ${l.protein} 克蛋白質`, l.kcal != null && `約 ${l.kcal} 大卡`].filter(Boolean).join('，');
 const chart = (s) => {
   const goal = s.settings.goal, w = R.weekStats(s.logs, goal), max = Math.max(60, goal ?? 0, ...w.days.map((d) => d.protein)) * 1.12;
@@ -105,7 +109,7 @@ const chart = (s) => {
 export const diary = (s) => {
   const days = R.groupLogs(s.logs), often = R.usuals(s.logs);
   const quick = often.length ? `<section class="card again"><h2>再記一次</h2><div class="chips">${often.map((u) => btn(`<b>${esc(u.name)}</b>${u.protein != null ? ` ${u.protein} 克` : ''}`, 'again', 'chip', `data-name="${esc(u.name)}" aria-label="再記一次${esc(u.name)}"`)).join('')}</div></section>` : '';
-  const body = days.map((d) => `<section class="day"><h2>${R.dayTitle(d.date)}${d.protein ? `<span>共約 ${d.protein} 克蛋白質${d.unknown ? `，${d.unknown} 筆沒填` : ''}</span>` : ''}</h2><ol class="tl">${d.list.map((l) => `<li class="${l.kind === 'ate' ? 'ate' : 'cook'}"><time>${R.clock(l.at)}</time><div class="cell"><button type="button" class="main" data-act="edit-log" data-id="${esc(l.id)}"><span class="kind">${l.kind === 'ate' ? '吃了' : '煮了'}</span><b>${esc(l.name)}</b>${nutri(l) ? `<br>${nutri(l)}` : ''}${l.used?.length ? `<br>用了${l.used.map(esc).join('、')}` : ''}</button><button type="button" class="iconbtn" data-act="drop-log" data-id="${esc(l.id)}" aria-label="刪除${esc(l.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div></li>`).join('')}</ol></section>`).join('');
+  const body = days.map((d) => `<section class="day"><h2>${R.dayTitle(d.date)}${d.protein ? `<span>共約 ${d.protein} 克蛋白質${d.unknown ? `，${d.unknown} 筆沒填` : ''}</span>` : ''}</h2><ol class="tl">${d.list.map((l) => `<li class="${l.kind === 'ate' ? 'ate' : 'cook'}"><time>${R.clock(l.at)}</time><div class="cell"><button type="button" class="main" data-act="edit-log" data-id="${esc(l.id)}"><span class="kind">${l.kind === 'ate' ? '吃了' : '煮了'}</span><b>${esc(l.name)}</b>${nutri(l) ? `<br>${nutri(l)}` : ''}${l.used?.length ? `<br>用了${l.used.map(esc).join('、')}` : ''}</button><button type="button" class="iconbtn" data-act="drop-log" data-id="${esc(l.id)}" aria-label="刪除${esc(l.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>${l.recipe ? logActs(s, l) : ''}</div></li>`).join('')}</ol></section>`).join('');
   const write = btn('記一筆', 'new-log', 'btn mini');
   return page(top('飲食紀錄', '', write), days.length ? `<main class="body two-col"><div class="stack">${chart(s)}${quick}</div><div class="card days">${body}<p class="small">營養數字是估計或自己填的。點一筆可以修改。最多顯示最近 200 筆。</p></div></main>` : show(['bowl', 'egg', 'chicken'], 'margin-top:40px') + main('<h2 class="big">還沒有紀錄</h2><p class="lead">煮完按「我煮了」會自動記在這裡。外食或沒照食譜煮的，可以自己記一筆。</p>'), '', 'full');
 };
@@ -131,16 +135,22 @@ export const edit = (s) => {
 };
 
 const recipeCard = (s, r, attrs, last) => `<button type="button" class="recipe" ${attrs}><span class="head"><b>${esc(r.name)}</b><span class="pics">${picsOf(s, r).slice(0, 3).map((x) => icon(x, 38)).join('')}</span></span><span class="nut"><b>約 ${r.protein} 克</b> 蛋白質，約 ${r.kcal} 大卡，${minutesWord(r.minutes)}</span>${last}</button>`;
-const seg = (sel) => `<div class="seg" role="group" aria-label="想花幾分鐘">${[10, 20, 30].map((n) => btn(minutesWord(n), 'minutes', 'm', `data-val="${n}" ${pressed(sel === n)}`)).join('')}</div>`;
+// 哪一餐、幾分鐘，選好再按按鈕，才不會每調一次就用掉一次 AI
+const planner = (s) => {
+  const c = s.cook, { minutes } = s.plan, meal = s.plan.meal ?? R.mealNow(), { min, max, step } = R.TIME;
+  const same = c.minutes === minutes && c.meal === meal;
+  const go = c.state === 'loading' || (c.state === 'ok' && same) ? '' : btn('幫我想 3 道', 'think');
+  return `<div class="planner"><div class="seg" role="group" aria-label="哪一餐">${R.MEALS.map((m) => btn(m, 'meal', 'm', `data-val="${m}" ${pressed(m === meal)}`)).join('')}</div><div class="time"><div class="top-line"><label for="mins">想花多久</label><output for="mins" id="minsText">${minutesWord(minutes)}</output></div><div class="dial"><button type="button" data-act="less" aria-label="少 ${step} 分鐘" ${minutes <= min ? 'disabled' : ''}>−</button><input type="range" id="mins" min="${min}" max="${max}" step="${step}" value="${minutes}" aria-valuetext="${minutesWord(minutes)}"><button type="button" data-act="longer" aria-label="多 ${step} 分鐘" ${minutes >= max ? 'disabled' : ''}>+</button></div></div>${go}</div>`;
+};
 export function cookBody(s) {
   const c = s.cook;
   const msg = (h, t, pics) => `${show(pics)}<h3 class="big">${esc(h)}</h3><p class="lead">${esc(t)}</p>`;
   let body = '';
-  if (c.state === 'idle') body = msg('想花幾分鐘？', '選一個時間，就會用冰箱裡的食材想 3 道高蛋白料理。', ['bokchoy', 'chicken', 'mushroom']);
+  if (c.state === 'idle') body = msg('要煮哪一餐？', '選好哪一餐和時間，就會用冰箱裡的食材想 3 道高蛋白料理。', ['bokchoy', 'chicken', 'mushroom']);
   if (c.state === 'loading') body = `${show(['bokchoy', 'chicken', 'mushroom'])}<div class="center" aria-live="polite"><h3 class="big">正在想可以煮什麼</h3><p class="lead">最多等 ${CONFIG.timeouts.recipe / 1000} 秒。</p><div class="bar" role="progressbar" aria-label="推薦中"><i></i></div></div>`;
   if (c.state === 'error') body = msg(c.fail.title, c.fail.text, ['egg', 'broccoli', 'salmon']) + (c.fail.act && (c.fail.act !== 'home' || s.view === 'cook') ? `<div style="margin-top:22px">${btn(c.fail.label, c.fail.act, 'btn line')}</div>` : '');
-  if (c.state === 'ok') body = c.recipes.map((r, n) => recipeCard(s, r, `data-act="recipe" data-n="${n}"`, r.soon.length ? `<span class="first">先用掉${r.soon.map(esc).join('、')}</span>` : '')).join('') + '<p class="small" style="margin-bottom:14px">都是 1 人份，營養數字由 AI 估算。</p>';
-  return `<div class="cook">${seg(c.minutes)}${body}${c.state === 'ok' ? btn('換一批', 'more', 'btn line') : ''}</div>`;
+  if (c.state === 'ok') body = `<h3 class="for">${c.meal}，${minutesWord(c.minutes)}以內</h3>` + c.recipes.map((r, n) => recipeCard(s, r, `data-act="recipe" data-n="${n}"`, r.soon.length ? `<span class="first">先用掉${r.soon.map(esc).join('、')}</span>` : '')).join('') + '<p class="small" style="margin-bottom:14px">都是 1 人份，營養數字由 AI 估算。</p>';
+  return `<div class="cook">${planner(s)}${body}${c.state === 'ok' && c.minutes === s.plan.minutes && c.meal === (s.plan.meal ?? R.mealNow()) ? btn('換一批', 'more', 'btn line') : ''}</div>`;
 }
 export const cook = (s) => page(top('今天煮什麼', ''), main(cookBody(s)), '', 'full slim');
 

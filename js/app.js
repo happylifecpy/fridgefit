@@ -7,7 +7,8 @@ import { shrinkPhoto } from './image.js';
 const { db } = CONFIG.backend === 'firebase' ? await import('./data-firebase.js') : await import('./data-mock.js');
 const root = document.getElementById('app'), toastBox = document.getElementById('toast'), side = document.getElementById('side');
 const $ = (id) => document.getElementById(id);
-const fresh = () => ({ view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photos: [], photoCount: 1, photoNote: '', fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
+const savedMinutes = () => { try { return R.readMinutes(localStorage.getItem('ff-minutes')); } catch { return R.TIME.start; } };
+const fresh = () => ({ plan: { meal: null, minutes: savedMinutes() }, view: 'login', user: null, menu: false, demo: db.demo, error: '', code: '', items: [], settings: null, draft: [], draftFromPhoto: false, form: null, photos: [], photoCount: 1, photoNote: '', fail: null, recipe: null, used: [], logs: [], favs: [], recipeFrom: '', errorField: '', chat: { open: false, msgs: [], state: 'idle', draft: '', error: '', recipe: null }, cook: { state: 'idle', minutes: 0, recipes: null, seen: [] } });
 let s = fresh(), job = 0, busy = false;
 const params = new URLSearchParams(db.demo ? location.search : '');
 const limitMs = (k) => Number(params.get('timeout')) || CONFIG.timeouts[k]; // 只有示範版能縮短，給測試用
@@ -125,12 +126,12 @@ async function pickPhotos(list) {
   scan();
 }
 
-async function recommend(minutes, more = false) {
-  const my = ++job;
+async function recommend(more = false) {
+  const my = ++job, { minutes } = s.plan, meal = s.plan.meal ?? R.mealNow();
   const seen = more ? [...s.cook.seen, ...(s.cook.recipes ?? []).map((r) => r.name)].slice(-12) : [];
-  const set = (c) => { if (my !== job) return; s.cook = { minutes, seen, recipes: null, ...c }; if (s.view === 'cook' || s.view === 'home') render(); };
+  const set = (c) => { if (my !== job) return; s.cook = { minutes, meal, seen, recipes: null, ...c }; if (s.view === 'cook' || s.view === 'home') render(); };
   const fail = (title, text, label = '', act = '') => set({ state: 'error', fail: { title, text, label, act } });
-  const req = R.recipeRequest(s.items, s.settings, minutes, seen);
+  const req = R.recipeRequest(s.items, s.settings, minutes, seen, R.today(), meal);
   if (!req.payload.ingredients.length) return fail('沒有可以用的食材', '冰箱裡的食材都過了估計期限，或在你不吃的清單裡。加入新的食材就能推薦。', '加入食材', 'add');
   set({ state: 'loading' });
   try {
@@ -198,6 +199,20 @@ const login = (which) => guard(async () => {
     console.error(e); s.error = '登入沒有成功。如果有視窗被擋下來，請允許彈出視窗再試一次。'; render();
   }
 });
+const toggleFav = (r) => guard(async () => {
+  const old = s.favs.find((f) => f.id === r.favId);
+  const add = async (f) => { await db.addFav(f); s.favs = [f, ...s.favs].sort((a, b) => b.savedAt - a.savedAt); r.favId = f.id; };
+  const drop = async (f) => { await db.dropFav(f.id); s.favs = s.favs.filter((x) => x.id !== f.id); };
+  const redo = () => { if (['recipe', 'favs', 'cook', 'home', 'diary'].includes(s.view)) render(); };
+  if (old) { await drop(old); redo(); return toast('取消收藏了', async () => { await add(old); redo(); }); }
+  if (s.favs.length >= R.MAX_FAVS) return toast(`最多收藏 ${R.MAX_FAVS} 道，先取消幾道再加`);
+  await add(R.toFav(r)); redo(); toast('收藏好了');
+});
+function setMinutes(v) {
+  s.plan.minutes = R.readMinutes(v);
+  try { localStorage.setItem('ff-minutes', s.plan.minutes); } catch { /* 無痕模式可能不能存 */ }
+  render();
+}
 const acts = {
   signin: () => login('full'),
   'copy-url': async () => {
@@ -301,17 +316,9 @@ const acts = {
   }),
   favs: () => go('favs'),
   'open-fav': (el) => go('recipe', { recipeFrom: 'favs', recipe: R.fromFav(s.favs.find((f) => f.id === el.dataset.id), s.items, s.settings) }),
-  fav: () => guard(async () => {
-    const r = s.recipe, old = s.favs.find((f) => f.id === r.favId);
-    const add = async (f) => { await db.addFav(f); s.favs = [f, ...s.favs].sort((a, b) => b.savedAt - a.savedAt); r.favId = f.id; };
-    const drop = async (f) => { await db.dropFav(f.id); s.favs = s.favs.filter((x) => x.id !== f.id); };
-    const redo = () => { if (['recipe', 'favs', 'cook', 'home'].includes(s.view)) render(); };
-    if (old) { await drop(old); redo(); toast('取消收藏了', async () => { await add(old); redo(); }); } else {
-      if (s.favs.length >= R.MAX_FAVS) return toast(`最多收藏 ${R.MAX_FAVS} 道，先取消幾道再加`);
-      await add(R.toFav(r)); redo(); toast('收藏好了');
-    }
-    $('fav')?.focus();
-  }),
+  fav: () => toggleFav(s.recipe),
+  'fav-log': (el) => { const l = s.logs.find((x) => x.id === el.dataset.id); toggleFav(R.fromFav(l.recipe, s.items, s.settings)); },
+  'log-recipe': (el) => go('recipe', { recipeFrom: 'diary', recipe: R.fromFav(s.logs.find((x) => x.id === el.dataset.id).recipe, s.items, s.settings) }),
   'drop-log': (el) => guard(async () => {
     const l = s.logs.find((x) => x.id === el.dataset.id);
     await saveLog(null, l.id); render(); toast(`${l.name}刪除了`, async () => { await saveLog(l); render(); });
@@ -320,9 +327,12 @@ const acts = {
   send: () => ask($('say').value),
   'retry-chat': () => answer(),
   cook: () => go('cook'),
-  minutes: (el) => recommend(Number(el.dataset.val)),
-  more: () => recommend(s.cook.minutes, true),
-  'retry-cook': () => recommend(s.cook.minutes),
+  meal: (el) => { s.plan.meal = el.dataset.val; render(); },
+  less: () => setMinutes(s.plan.minutes - R.TIME.step),
+  longer: () => setMinutes(s.plan.minutes + R.TIME.step),
+  think: () => recommend(),
+  more: () => recommend(true),
+  'retry-cook': () => recommend(),
   recipe: (el) => go('recipe', { recipeFrom: '', recipe: s.cook.recipes[Number(el.dataset.n)] }),
   'back-cook': () => go(root.clientWidth >= 860 ? 'home' : 'cook'),
   'back-recipe': () => go('recipe'),
@@ -331,10 +341,10 @@ const acts = {
   'commit-cook': () => guard(async () => {
     const pick = (done) => s.used.filter((u) => u.done === done).map((u) => s.items.find((i) => i.id === u.id));
     const gone = pick(true), left = pick(false), r = s.recipe;
-    const log = { id: R.newId(), kind: 'cook', date: R.today(), at: Date.now(), name: r.name, protein: r.protein, kcal: r.kcal, used: r.uses.map((u) => u.name) };
+    const log = R.cookLog(r); r.favId = log.recipe.id;
     await save({ del: gone.map((i) => i.id), set: left.map((i) => ({ ...i, partial: true })), log });
     go('home');
-    toast(gone.length + left.length ? '冰箱更新好了' : '記到飲食紀錄了', async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
+    toast(`${gone.length + left.length ? '冰箱更新好了' : '記到飲食紀錄了'}。好吃的話，到紀錄收藏`, async () => { await save({ set: [...gone, ...left], delLog: log.id }); if (s.view === 'home') render(); });
   }),
 };
 document.addEventListener('click', (e) => { if (s.menu && !e.target.closest('.account')) { s.menu = false; render(); } }, true);
@@ -342,13 +352,17 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.chat.o
   if (e.key === 'Escape' && s.menu) { s.menu = false; render(); $('me')?.focus(); } });
 root.addEventListener('error', (e) => { if (e.target.matches?.('.avatar img')) e.target.remove(); }, true); // 頭像載不到就顯示名字的第一個字
 document.body.addEventListener('click', (e) => { const el = e.target.closest('button[data-act]'); if (el) acts[el.dataset.act]?.(el); });
-document.body.addEventListener('input', (e) => { if (e.target.id === 'say') s.chat.draft = e.target.value; });
+document.body.addEventListener('input', (e) => {
+  if (e.target.id === 'say') s.chat.draft = e.target.value;
+  if (e.target.id === 'mins') { $('minsText').textContent = `${e.target.value} 分鐘`; e.target.setAttribute('aria-valuetext', `${e.target.value} 分鐘`); } // 拖的時候先只換數字，放開才重畫
+});
 document.body.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'say' && matchMedia('(pointer:fine)').matches) { e.preventDefault(); acts.send(); }
   if (e.key === 'Enter' && !e.isComposing && e.target.id === 'tool') { e.preventDefault(); acts['add-tool'](); } });
 document.body.addEventListener('submit', (e) => { e.preventDefault(); acts[e.target.dataset.act]?.(); });
 root.addEventListener('change', (e) => {
   if (e.target.type === 'file') { const list = [...e.target.files]; e.target.value = ''; return pickPhotos(list); }
+  if (e.target.id === 'mins') return setMinutes(e.target.value);
   if (e.target.id === 'cat') {
     readForm(); const f = s.form, cat = e.target.value, loc = R.bestLoc(cat, f.loc);
     relocate(R.isDate(f.expires) && R.daysLeft(f) < 0 ? { cat, loc } : { cat, loc, expires: R.estimate(cat, loc, f.isNew || loc !== 'fridge' ? R.today() : f.bought) });
