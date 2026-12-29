@@ -200,6 +200,10 @@ const login = (which) => guard(async () => {
 });
 const acts = {
   signin: () => login('full'),
+  'copy-url': async () => {
+    const url = location.origin + location.pathname;
+    try { await navigator.clipboard.writeText(url); toast('網址複製好了，貼到 Safari 或 Chrome'); } catch { s.error = `沒有複製成功，請自己輸入：${url}`; render(); }
+  },
   'signin-empty': () => login('empty'),
   signout: () => guard(() => db.signOut()),
   reload: () => location.reload(),

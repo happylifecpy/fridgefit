@@ -24,8 +24,10 @@ const files = '<input type="file" id="cam" accept="image/*" capture="environment
 const pressed = (on) => `aria-pressed="${on ? 'true' : 'false'}"`;
 const minutesWord = (n) => `${n} 分鐘`;
 
+// 在 App 內建的瀏覽器或主畫面圖示裡，Google 登入可能中斷（missing initial state）
+const loginHelp = `<p class="small center">登入卡住或出現英文錯誤？請複製網址，改用 Safari 或 Chrome 打開。</p>${btn('複製網址', 'copy-url', 'link')}`;
 export const login = (s) => page('', `${show(['bokchoy', 'chicken', 'egg'], 'margin-top:60px')}${show(['milk', 'broccoli', 'salmon'])}<main class="body" style="padding-inline:28px"><h1 tabindex="-1" style="font-size:44px;line-height:1.1;font-weight:900;margin-bottom:12px">FridgeFit</h1><p style="font-size:19px">看看冰箱有什麼，<br>煮一餐蛋白質夠的。</p>${s.error ? `<p class="err" role="alert">${esc(s.error)}</p>` : ''}</main>`,
-  foot(btn('用 Google 帳號登入', 'signin') + (s.demo ? btn('示範版：從空冰箱開始', 'signin-empty', 'link') : '') + `<p class="small center">${s.demo ? '這是示範版，不會真的登入 Google。' : '需要朋友給的邀請碼才能使用'}</p>`));
+  foot(btn('用 Google 帳號登入', 'signin') + (s.demo ? btn('示範版：從空冰箱開始', 'signin-empty', 'link') : '') + `<p class="small center">${s.demo ? '這是示範版，不會真的登入 Google。' : '需要朋友給的邀請碼才能使用'}</p>${s.demo ? '' : loginHelp}`));
 
 export const invite = (s) => page(top('輸入邀請碼', ''), main(`<form id="form" data-act="join"><p class="lead">只要輸入一次，之後這個帳號就能直接進來。</p>${s.demo ? '<p class="hint"><b>示範版的邀請碼是 DEMO-2026</b></p>' : ''}<label class="field" style="margin-top:24px"><span>邀請碼</span><input class="in" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" value="${esc(s.code)}" ${s.error ? 'aria-invalid="true" aria-describedby="err"' : ''}></label>${s.error ? `<p class="err" id="err" role="alert">${esc(s.error)}</p>` : ''}</form>`),
   foot(btn('進入 FridgeFit', 'join') + btn('改用其他帳號', 'signout', 'link')));
